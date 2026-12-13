@@ -1,0 +1,315 @@
+import { useCallback, useEffect, useState } from 'react';
+import {
+  Cloud,
+  Database,
+  HardDrive,
+  LayoutDashboard,
+  Phone,
+  Receipt,
+  RefreshCw,
+  Users,
+  WifiOff,
+} from 'lucide-react';
+import { BUSINESS_INFO } from './constants';
+import {
+  getPendingSyncCount,
+  syncPendingBills,
+  testConnection,
+  type ConnectionStatus,
+} from './lib/dataService';
+import { CustomersPage } from './pages/CustomersPage';
+import { DashboardPage } from './pages/DashboardPage';
+import { NewBillPage } from './pages/NewBillPage';
+import { SettingsPage } from './pages/SettingsPage';
+
+type NavTab = 'new-bill' | 'customers' | 'dashboard' | 'settings';
+
+const NAV_ITEMS: {
+  id: NavTab;
+  label: string;
+  title: string;
+  icon: typeof Receipt;
+}[] = [
+  {
+    id: 'new-bill',
+    label: 'New Bill',
+    title: 'Place New Order / Bill',
+    icon: Receipt,
+  },
+  {
+    id: 'customers',
+    label: 'Customers',
+    title: 'Customers & Past Bills',
+    icon: Users,
+  },
+  {
+    id: 'dashboard',
+    label: 'Dashboard',
+    title: 'Business Dashboard',
+    icon: LayoutDashboard,
+  },
+  {
+    id: 'settings',
+    label: 'Settings',
+    title: 'Database & Settings',
+    icon: Database,
+  },
+];
+
+export function App() {
+  const [activeTab, setActiveTab] = useState<NavTab>('new-bill');
+  const [crmRefreshTrigger, setCrmRefreshTrigger] = useState(0);
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator === 'undefined' ? true : navigator.onLine
+  );
+  const [pendingCount, setPendingCount] = useState<number>(() =>
+    getPendingSyncCount()
+  );
+  const [isSyncing, setIsSyncing] = useState<boolean>(false);
+  const [connStatus, setConnStatus] = useState<ConnectionStatus>({
+    mode: 'demo',
+    connected: false,
+    source: 'none',
+  });
+
+  const runAutoSync = useCallback(async () => {
+    const currentPending = getPendingSyncCount();
+    setPendingCount(currentPending);
+    if (currentPending === 0 || !navigator.onLine) return;
+
+    setIsSyncing(true);
+    try {
+      const res = await syncPendingBills((remaining) => {
+        setPendingCount(remaining);
+      });
+      setPendingCount(res.remainingCount);
+      if (res.syncedCount > 0) {
+        setCrmRefreshTrigger((n) => n + 1);
+      }
+    } finally {
+      setIsSyncing(false);
+    }
+  }, []);
+
+  const refreshConnection = useCallback(async () => {
+    const status = await testConnection();
+    setConnStatus(status);
+    setPendingCount(getPendingSyncCount());
+    if (status.connected) {
+      await runAutoSync();
+    }
+  }, [runAutoSync]);
+
+  useEffect(() => {
+    refreshConnection();
+
+    const handleOnline = () => {
+      setIsOnline(true);
+      refreshConnection();
+    };
+    const handleOffline = () => {
+      setIsOnline(false);
+      setPendingCount(getPendingSyncCount());
+    };
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, [refreshConnection]);
+
+  const activeNav = NAV_ITEMS.find((item) => item.id === activeTab) ?? NAV_ITEMS[0];
+
+  const renderStatusBadge = () => {
+    // 1. Syncing in progress
+    if (isOnline && isSyncing) {
+      return (
+        <button
+          type="button"
+          onClick={() => setActiveTab('settings')}
+          className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-[#ECFDF5] px-3 py-1 text-xs font-semibold text-[#15803D] transition"
+        >
+          <RefreshCw className="h-3.5 w-3.5 animate-spin text-[#16A34A]" />
+          Online • Syncing {pendingCount} {pendingCount === 1 ? 'bill' : 'bills'}...
+        </button>
+      );
+    }
+
+    // 2. Offline or pending local bills
+    if (!isOnline || pendingCount > 0) {
+      return (
+        <button
+          type="button"
+          onClick={() => setActiveTab('settings')}
+          title="Saved locally and will sync automatically when online"
+          className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800 transition"
+        >
+          <span className="h-2 w-2 rounded-full bg-amber-500" />
+          <WifiOff className="h-3.5 w-3.5" />
+          Offline Mode • Saved Locally ({pendingCount} pending)
+        </button>
+      );
+    }
+
+    // 3. Online & Connected
+    if (connStatus.connected) {
+      return (
+        <button
+          type="button"
+          onClick={() => setActiveTab('settings')}
+          className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-[#ECFDF5] px-3 py-1 text-xs font-semibold text-[#15803D] transition"
+        >
+          <span className="h-2 w-2 rounded-full bg-[#16A34A]" />
+          <Cloud className="h-3.5 w-3.5" />
+          Online • Synced
+        </button>
+      );
+    }
+
+    // 4. Online but setup needed / demo mode
+    return (
+      <button
+        type="button"
+        onClick={() => setActiveTab('settings')}
+        title={connStatus.error || 'Demo Mode'}
+        className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800 transition"
+      >
+        <span className="h-2 w-2 rounded-full bg-amber-500" />
+        {connStatus.mode === 'supabase' ? (
+          <>
+            <Cloud className="h-3.5 w-3.5" /> Setup Needed
+          </>
+        ) : (
+          <>
+            <HardDrive className="h-3.5 w-3.5" /> Demo Mode
+          </>
+        )}
+      </button>
+    );
+  };
+
+  return (
+    <div className="min-h-screen bg-[#F8FAFC] text-slate-900">
+      {/* Slim Left Vertical Sidebar (Desktop) */}
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[80px] flex-col border-r border-slate-200 bg-white md:flex">
+        {/* Top-left square brand header */}
+        <div className="flex h-14 w-full shrink-0 items-center justify-center border-b border-slate-200 px-2">
+          <img
+            src="/logo.png"
+            alt="Royal Dry Cleaners"
+            className="h-8 w-auto object-contain"
+          />
+        </div>
+
+        {/* Stacked Icon + Label Nav Items */}
+        <nav className="flex flex-1 flex-col gap-1 py-2">
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const isActive = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setActiveTab(item.id)}
+                className={`flex w-full flex-col items-center justify-center gap-1 border-l-[3px] px-1 py-3 text-[11px] transition-colors ${
+                  isActive
+                    ? 'border-[#16A34A] bg-[#ECFDF5] font-bold text-[#15803D]'
+                    : 'border-transparent font-medium text-slate-500 hover:bg-slate-50 hover:text-slate-900'
+                }`}
+              >
+                <Icon
+                  className={`h-[18px] w-[18px] ${
+                    isActive ? 'text-[#16A34A]' : 'text-slate-500'
+                  }`}
+                />
+                <span className="leading-tight">{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+      </aside>
+
+      {/* Main Content Shell (offset by 80px sidebar on md+) */}
+      <div className="flex min-h-screen flex-col pb-16 md:pl-[80px] md:pb-0">
+        {/* Minimal 56px Top Header Bar */}
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-slate-200 bg-white px-4 sm:px-6">
+          <div className="flex items-center gap-3">
+            <img
+              src="/logo.png"
+              alt="RDC"
+              className="h-7 w-auto object-contain md:hidden"
+            />
+            <div>
+              <h1 className="text-sm font-bold tracking-tight text-slate-900 sm:text-base">
+                {activeNav.title}
+              </h1>
+              <p className="hidden text-[11px] font-medium text-slate-500 sm:block">
+                {BUSINESS_INFO.name} • {BUSINESS_INFO.tagline}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <span className="hidden items-center gap-1.5 text-xs font-medium text-slate-500 lg:inline-flex">
+              <Phone className="h-3.5 w-3.5 text-[#16A34A]" />
+              {BUSINESS_INFO.phones[0]} / {BUSINESS_INFO.phones[1]}
+              <span className="mx-1 text-slate-300">|</span>
+              {BUSINESS_INFO.workingHours}
+            </span>
+
+            {renderStatusBadge()}
+          </div>
+        </header>
+
+        {/* Active Page View */}
+        <main className="flex-1">
+          {activeTab === 'new-bill' && (
+            <NewBillPage
+              onBillSaved={() => {
+                setPendingCount(getPendingSyncCount());
+                setCrmRefreshTrigger((n) => n + 1);
+              }}
+            />
+          )}
+          {activeTab === 'customers' && (
+            <CustomersPage refreshTrigger={crmRefreshTrigger} />
+          )}
+          {activeTab === 'dashboard' && <DashboardPage />}
+          {activeTab === 'settings' && (
+            <SettingsPage
+              status={connStatus}
+              onRefreshStatus={refreshConnection}
+            />
+          )}
+        </main>
+      </div>
+
+      {/* Mobile Bottom Navigation */}
+      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-slate-200 bg-white md:hidden">
+        {NAV_ITEMS.map((item) => {
+          const Icon = item.icon;
+          const isActive = activeTab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setActiveTab(item.id)}
+              className={`flex flex-col items-center justify-center gap-0.5 py-2 text-[10px] ${
+                isActive
+                  ? 'bg-[#ECFDF5] font-bold text-[#15803D]'
+                  : 'font-medium text-slate-500'
+              }`}
+            >
+              <Icon className="h-4 w-4" />
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
+      </nav>
+    </div>
+  );
+}
+
+export default App;
