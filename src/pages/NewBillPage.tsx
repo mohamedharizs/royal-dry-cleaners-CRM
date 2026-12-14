@@ -25,6 +25,7 @@ import {
   lookupCustomerByPhone,
   saveBill,
   sendWhatsAppBillViaEdgeFunction,
+  updateBill,
   uploadBillPdfAndSaveUrl,
 } from '../lib/dataService';
 import type { Bill, BillItem, Customer, ServiceCode } from '../types';
@@ -63,10 +64,21 @@ function createEmptyRow(): FormItemRow {
 }
 
 interface NewBillPageProps {
+  editBill?: Bill | null;
+  prefillCustomer?: { phone: string; name: string } | null;
+  onCancelEdit?: () => void;
+  onPreviewBill?: (billNo: number) => void;
   onBillSaved?: () => void;
 }
 
-export const NewBillPage: React.FC<NewBillPageProps> = ({ onBillSaved }) => {
+export const NewBillPage: React.FC<NewBillPageProps> = ({
+  editBill = null,
+  prefillCustomer = null,
+  onCancelEdit,
+  onPreviewBill,
+  onBillSaved,
+}) => {
+  const isEditMode = Boolean(editBill);
   const today = getTodayISO();
 
   const [billNo, setBillNo] = useState<number>(1);
@@ -99,6 +111,7 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({ onBillSaved }) => {
     pdfUrl: string | null;
     whatsappSent: boolean;
     whatsappError?: string;
+    isUpdate?: boolean;
   } | null>(null);
   const [showMobilePreview, setShowMobilePreview] = useState<boolean>(false);
 
@@ -126,12 +139,6 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({ onBillSaved }) => {
     const list = await fetchAllCustomers();
     setAllCustomers(list);
   }, []);
-
-  useEffect(() => {
-    loadNextBillNo();
-    loadCustomersList();
-    phoneRef.current?.focus();
-  }, [loadNextBillNo, loadCustomersList]);
 
   const performCustomerLookup = useCallback(async (phoneValue: string) => {
     const clean = sanitizePhone(phoneValue);
@@ -161,6 +168,51 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({ onBillSaved }) => {
       setLookingUpCustomer(false);
     }
   }, []);
+
+  useEffect(() => {
+    loadCustomersList();
+    if (editBill) {
+      setBillNo(editBill.bill_no);
+      setCustomerPhone(editBill.customer_phone);
+      setCustomerName(editBill.customer_name);
+      setExistingCustomer(null);
+      setPastBillsCount(0);
+      setEditNameEnabled(true);
+      setBookingDate(editBill.booking_date || today);
+      setDueDate(editBill.due_date || addDaysISO(today, 5));
+      setRows(
+        editBill.items.length > 0
+          ? editBill.items.map((item) => ({
+              id: item.id || `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+              serviceCode: item.serviceCode,
+              clothName: item.clothName,
+              qty: String(item.qty),
+              rate: String(item.rate),
+            }))
+          : [createEmptyRow()]
+      );
+      setAdditionalCharges(String(editBill.additional_charges ?? 0));
+      setDiscount(String(editBill.discount ?? 0));
+      setAdvance(String(editBill.advance ?? 0));
+      setPaymentMode('Cash');
+      setSavedBanner(null);
+      setErrorMsg('');
+      return;
+    }
+
+    if (prefillCustomer) {
+      loadNextBillNo();
+      setCustomerPhone(prefillCustomer.phone);
+      setCustomerName(prefillCustomer.name);
+      performCustomerLookup(prefillCustomer.phone);
+      setSavedBanner(null);
+      setErrorMsg('');
+      return;
+    }
+
+    loadNextBillNo();
+    phoneRef.current?.focus();
+  }, [editBill, prefillCustomer, loadNextBillNo, loadCustomersList, performCustomerLookup, today]);
 
   const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const clean = sanitizePhone(e.target.value);
@@ -386,10 +438,10 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({ onBillSaved }) => {
 
     setSaving(true);
     try {
-      const { bill, mode } = await saveBill({
+      const payload = {
         customerName: customerName.trim(),
         customerPhone,
-        updateExistingCustomerName: editNameEnabled,
+        updateExistingCustomerName: isEditMode ? true : editNameEnabled,
         bookingDate,
         dueDate,
         items: validItems,
@@ -400,7 +452,12 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({ onBillSaved }) => {
         netAmount: totals.netAmount,
         advance: totals.advance,
         balance: totals.balance,
-      });
+      };
+
+      const { bill, mode } =
+        isEditMode && editBill
+          ? await updateBill(editBill.bill_no, payload)
+          : await saveBill(payload);
 
       const pdfData: ReceiptPreviewData = {
         billNo: bill.bill_no,
@@ -434,7 +491,7 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({ onBillSaved }) => {
         pdfUrl = uploadRes.pdfUrl;
         if (uploadRes.error && !pdfUrl) {
           whatsappError = `PDF upload failed: ${uploadRes.error}`;
-        } else if (pdfUrl) {
+        } else if (pdfUrl && !isEditMode) {
           const waRes = await sendWhatsAppBillViaEdgeFunction({
             billNo: bill.bill_no,
             phone: bill.customer_phone,
@@ -450,18 +507,20 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({ onBillSaved }) => {
           whatsappError = waRes.error;
         }
 
-        const waUrl = buildWhatsAppBillUrl({
-          phone: bill.customer_phone,
-          customerName: bill.customer_name,
-          billNo: bill.bill_no,
-          totalPieces: bill.total_qty,
-          netAmount: bill.net_amount,
-          advance: bill.advance,
-          balance: bill.balance,
-          dueDate: bill.due_date,
-          pdfUrl,
-        });
-        window.open(waUrl, '_blank', 'noopener,noreferrer');
+        if (!isEditMode) {
+          const waUrl = buildWhatsAppBillUrl({
+            phone: bill.customer_phone,
+            customerName: bill.customer_name,
+            billNo: bill.bill_no,
+            totalPieces: bill.total_qty,
+            netAmount: bill.net_amount,
+            advance: bill.advance,
+            balance: bill.balance,
+            dueDate: bill.due_date,
+            pdfUrl,
+          });
+          window.open(waUrl, '_blank', 'noopener,noreferrer');
+        }
       } else if (mode === 'offline') {
         whatsappError =
           'Offline Mode: Bill & PDF saved locally and queued for automatic Supabase sync when internet returns.';
@@ -477,8 +536,9 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({ onBillSaved }) => {
         pdfUrl,
         whatsappSent,
         whatsappError,
+        isUpdate: isEditMode,
       });
-      setBillNo(bill.bill_no + 1);
+      setBillNo(isEditMode ? bill.bill_no : bill.bill_no + 1);
       loadCustomersList();
       onBillSaved?.();
     } catch (err) {
@@ -569,7 +629,33 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({ onBillSaved }) => {
 
   return (
     <div className="mx-auto max-w-[1600px] p-4 sm:p-6">
-      {/* Saved Success Banner */}
+      {/* Edit Mode Banner */}
+      {isEditMode && editBill && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-amber-950">
+          <div className="flex items-center gap-2.5">
+            <Edit3 className="h-4 w-4 shrink-0 text-amber-700" />
+            <div>
+              <p className="text-xs font-extrabold sm:text-sm">
+                Editing Bill #{formatBillNo(editBill.bill_no)}
+              </p>
+              <p className="text-[11px] font-medium text-amber-800">
+                Original Bill No is locked. Saving will update this existing bill without creating a duplicate.
+              </p>
+            </div>
+          </div>
+          {onCancelEdit && (
+            <button
+              type="button"
+              onClick={onCancelEdit}
+              className="rounded-[6px] border border-amber-300 bg-white px-3 py-1.5 text-xs font-bold text-amber-900 hover:bg-amber-100"
+            >
+              Cancel Edit
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Saved / Updated Success Banner */}
       {savedBanner && (
         <div className="mb-4 flex flex-col gap-3 rounded-lg border border-emerald-200 bg-[#ECFDF5] p-3.5 text-emerald-950 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-2.5">
@@ -577,7 +663,8 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({ onBillSaved }) => {
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <p className="text-xs font-bold sm:text-sm">
-                  Bill #{formatBillNo(savedBanner.bill.bill_no)} saved (
+                  Bill #{formatBillNo(savedBanner.bill.bill_no)}{' '}
+                  {savedBanner.isUpdate ? 'updated' : 'saved'} (
                   {savedBanner.mode === 'supabase'
                     ? 'Online • Synced'
                     : savedBanner.mode === 'offline'
@@ -600,6 +687,18 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({ onBillSaved }) => {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {onPreviewBill && (
+              <button
+                type="button"
+                onClick={() => onPreviewBill(savedBanner.bill.bill_no)}
+                className="inline-flex items-center gap-1.5 rounded-[6px] border border-emerald-300 bg-white px-3.5 py-1.5 text-xs font-bold text-[#15803D] hover:bg-emerald-50"
+              >
+                <Eye className="h-3.5 w-3.5" />
+                {savedBanner.isUpdate
+                  ? 'Preview / Print Updated Bill'
+                  : 'Preview / Print'}
+              </button>
+            )}
             {!savedBanner.whatsappSent && savedBanner.mode === 'supabase' && (
               <button
                 type="button"
@@ -611,14 +710,16 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({ onBillSaved }) => {
                 {retryingWa ? 'Sending...' : 'Retry WhatsApp'}
               </button>
             )}
-            <button
-              type="button"
-              onClick={resetForNextBill}
-              className="inline-flex items-center gap-1.5 rounded-[6px] bg-[#16A34A] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#15803D]"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              Next Bill
-            </button>
+            {!savedBanner.isUpdate && (
+              <button
+                type="button"
+                onClick={resetForNextBill}
+                className="inline-flex items-center gap-1.5 rounded-[6px] bg-[#16A34A] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#15803D]"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                Next Bill
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -633,9 +734,16 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({ onBillSaved }) => {
           <div className="p-5">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-bold text-slate-900">
-                Place New Order
+                {isEditMode ? 'Edit Order' : 'Place New Order'}
               </h2>
-              <span className="inline-flex items-center gap-1.5 rounded-[6px] border border-emerald-200 bg-[#ECFDF5] px-2.5 py-1 text-xs font-bold text-[#15803D]">
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-[6px] border px-2.5 py-1 text-xs font-bold ${
+                  isEditMode
+                    ? 'border-amber-300 bg-amber-50 text-amber-900'
+                    : 'border-emerald-200 bg-[#ECFDF5] text-[#15803D]'
+                }`}
+              >
+                {isEditMode && <Lock className="h-3 w-3" />}
                 Bill No:{' '}
                 <span className="font-mono font-extrabold">
                   #{formatBillNo(savedBanner ? savedBanner.bill.bill_no : billNo)}
@@ -1278,7 +1386,13 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({ onBillSaved }) => {
                 className="flex flex-1 items-center justify-center gap-2 rounded-[6px] bg-[#16A34A] px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-[#15803D] focus:outline-none focus:ring-4 focus:ring-emerald-500/30 disabled:opacity-50"
               >
                 <Save className="h-4 w-4" />
-                {saving ? 'Saving Bill...' : 'Save Bill'}
+                {saving
+                  ? isEditMode
+                    ? 'Updating Bill...'
+                    : 'Saving Bill...'
+                  : isEditMode
+                    ? 'Update Bill'
+                    : 'Save Bill'}
               </button>
 
               <button

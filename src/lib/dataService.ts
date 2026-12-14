@@ -40,6 +40,8 @@ export interface SaveBillInput {
 
 export interface PendingSyncItem {
   id: string;
+  type?: 'create' | 'update';
+  billNo?: number;
   localBillNo: number;
   input: SaveBillInput;
   createdAt: string;
@@ -273,16 +275,23 @@ async function saveBillToSupabase(
   client: SupabaseClient,
   input: SaveBillInput
 ): Promise<Bill> {
+  return insertOrUpdateCustomerAndBill(client, input);
+}
+
+async function resolveCustomerIdForInput(
+  client: SupabaseClient,
+  input: SaveBillInput
+): Promise<{ customerId: string; finalCustomerName: string; cleanPhone: string }> {
   const cleanPhone = input.customerPhone.replace(/\D/g, '');
   const cleanName = input.customerName.trim().toUpperCase();
 
-  const { data: existingCust, error: lookupErr } = await client
+  const { data: existingCust, error: findErr } = await client
     .from('customers')
     .select('*')
     .eq('phone', cleanPhone)
     .maybeSingle();
 
-  if (lookupErr) throw lookupErr;
+  if (findErr) throw findErr;
 
   let customerId: string;
   let finalCustomerName = cleanName;
@@ -307,10 +316,20 @@ async function saveBillToSupabase(
         .update({ name: cleanName })
         .eq('id', customerId);
       if (updErr) throw updErr;
-    } else {
+    } else if (!input.updateExistingCustomerName) {
       finalCustomerName = existingCust.name;
     }
   }
+
+  return { customerId, finalCustomerName, cleanPhone };
+}
+
+async function insertOrUpdateCustomerAndBill(
+  client: SupabaseClient,
+  input: SaveBillInput
+): Promise<Bill> {
+  const { customerId, finalCustomerName, cleanPhone } =
+    await resolveCustomerIdForInput(client, input);
 
   const { data: createdBill, error: billErr } = await client
     .from('bills')
@@ -335,6 +354,42 @@ async function saveBillToSupabase(
 
   if (billErr) throw billErr;
   return normalizeBillRow(createdBill);
+}
+
+async function updateBillInSupabase(
+  client: SupabaseClient,
+  billNo: number,
+  input: SaveBillInput
+): Promise<Bill> {
+  const { customerId, finalCustomerName, cleanPhone } =
+    await resolveCustomerIdForInput(client, {
+      ...input,
+      updateExistingCustomerName: true,
+    });
+
+  const { data: updatedBill, error: billErr } = await client
+    .from('bills')
+    .update({
+      customer_id: customerId,
+      customer_name: finalCustomerName,
+      customer_phone: cleanPhone,
+      booking_date: input.bookingDate,
+      due_date: input.dueDate,
+      items: input.items,
+      total_qty: input.totalQty,
+      sub_total: input.subTotal,
+      additional_charges: input.additionalCharges,
+      discount: input.discount,
+      net_amount: input.netAmount,
+      advance: input.advance,
+      balance: input.balance,
+    })
+    .eq('bill_no', billNo)
+    .select()
+    .single();
+
+  if (billErr) throw billErr;
+  return normalizeBillRow(updatedBill);
 }
 
 function saveBillLocally(
@@ -481,6 +536,160 @@ export async function fetchAllCustomers(): Promise<Customer[]> {
   return readLocalCustomers().sort((a, b) =>
     b.created_at.localeCompare(a.created_at)
   );
+}
+
+export async function fetchBillByNo(billNo: number): Promise<Bill | null> {
+  if (!Number.isFinite(billNo) || billNo <= 0) return null;
+  const client = getSupabaseClient();
+  if (client && isBrowserOnline()) {
+    try {
+      const { data, error } = await client
+        .from('bills')
+        .select('*')
+        .eq('bill_no', billNo)
+        .maybeSingle();
+      if (!error && data) {
+        const bill = normalizeBillRow(data as Record<string, unknown>);
+        const cached = readLocalBills();
+        writeLocalBills([
+          bill,
+          ...cached.filter((b) => b.bill_no !== bill.bill_no),
+        ]);
+        return bill;
+      }
+    } catch {
+      // fallback to local cache
+    }
+  }
+  return readLocalBills().find((b) => b.bill_no === billNo) || null;
+}
+
+function updateBillLocally(
+  billNo: number,
+  input: SaveBillInput,
+  queueForSync: boolean
+): Bill {
+  const cleanPhone = input.customerPhone.replace(/\D/g, '');
+  const cleanName = input.customerName.trim().toUpperCase();
+
+  const customers = readLocalCustomers();
+  let cust = customers.find((c) => c.phone === cleanPhone);
+  let finalName = cleanName;
+  if (!cust) {
+    cust = {
+      id: generateUuid(),
+      phone: cleanPhone,
+      name: cleanName,
+      created_at: new Date().toISOString(),
+    };
+    customers.unshift(cust);
+    writeLocalCustomers(customers);
+  } else if (cleanName && cleanName !== cust.name) {
+    cust.name = cleanName;
+    writeLocalCustomers(customers);
+  } else if (!cleanName) {
+    finalName = cust.name;
+  }
+
+  const bills = readLocalBills();
+  const idx = bills.findIndex((b) => b.bill_no === billNo);
+  const existing = idx !== -1 ? bills[idx] : null;
+
+  const updatedBill: Bill = {
+    bill_no: billNo,
+    customer_id: cust.id,
+    customer_name: finalName,
+    customer_phone: cleanPhone,
+    booking_date: input.bookingDate,
+    due_date: input.dueDate,
+    items: input.items,
+    total_qty: input.totalQty,
+    sub_total: input.subTotal,
+    additional_charges: input.additionalCharges,
+    discount: input.discount,
+    net_amount: input.netAmount,
+    advance: input.advance,
+    balance: input.balance,
+    status: existing?.status || 'Received',
+    pdf_url: existing?.pdf_url ?? null,
+    whatsapp_sent: existing?.whatsapp_sent ?? false,
+    created_at: existing?.created_at || new Date().toISOString(),
+  };
+
+  if (idx !== -1) {
+    bills[idx] = updatedBill;
+  } else {
+    bills.unshift(updatedBill);
+  }
+  writeLocalBills(bills);
+
+  if (queueForSync) {
+    const queue = readPendingSyncQueue().filter(
+      (q) => !(q.type === 'update' && q.billNo === billNo)
+    );
+    queue.push({
+      id: generateUuid(),
+      type: 'update',
+      billNo,
+      localBillNo: billNo,
+      input,
+      createdAt: new Date().toISOString(),
+    });
+    writePendingSyncQueue(queue);
+  }
+
+  return updatedBill;
+}
+
+export async function updateBill(
+  billNo: number,
+  input: SaveBillInput
+): Promise<{
+  bill: Bill;
+  mode: 'supabase' | 'offline' | 'demo';
+  queuedOffline: boolean;
+}> {
+  const client = getSupabaseClient();
+
+  if (client && isBrowserOnline()) {
+    try {
+      const bill = await updateBillInSupabase(client, billNo, input);
+      const cachedBills = readLocalBills();
+      writeLocalBills([
+        bill,
+        ...cachedBills.filter((b) => b.bill_no !== bill.bill_no),
+      ]);
+      const cachedCusts = readLocalCustomers();
+      const idx = cachedCusts.findIndex((c) => c.phone === bill.customer_phone);
+      if (idx === -1) {
+        writeLocalCustomers([
+          {
+            id: bill.customer_id,
+            phone: bill.customer_phone,
+            name: bill.customer_name,
+            created_at: bill.created_at,
+          },
+          ...cachedCusts,
+        ]);
+      } else if (cachedCusts[idx].name !== bill.customer_name) {
+        cachedCusts[idx] = { ...cachedCusts[idx], name: bill.customer_name };
+        writeLocalCustomers(cachedCusts);
+      }
+      return { bill, mode: 'supabase', queuedOffline: false };
+    } catch (err) {
+      console.warn('Supabase update failed, saving offline to sync queue:', err);
+      const offlineBill = updateBillLocally(billNo, input, true);
+      return { bill: offlineBill, mode: 'offline', queuedOffline: true };
+    }
+  }
+
+  const shouldQueue = Boolean(client);
+  const localBill = updateBillLocally(billNo, input, shouldQueue);
+  return {
+    bill: localBill,
+    mode: shouldQueue ? 'offline' : 'demo',
+    queuedOffline: shouldQueue,
+  };
 }
 
 export async function fetchAllBills(): Promise<Bill[]> {
@@ -704,7 +913,10 @@ export async function syncPendingBills(
   try {
     for (const item of queue) {
       try {
-        const syncedBill = await saveBillToSupabase(client, item.input);
+        const syncedBill =
+          item.type === 'update' && item.billNo
+            ? await updateBillInSupabase(client, item.billNo, item.input)
+            : await saveBillToSupabase(client, item.input);
 
         // Generate 2-page A6 PDF and upload to Supabase Storage
         const { blob, filename } = await generateA6ReceiptPdfBlob({

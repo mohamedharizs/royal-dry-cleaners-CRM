@@ -1,22 +1,20 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  CheckCircle2,
-  FileDown,
-  IndianRupee,
-  MessageCircle,
+  Edit3,
+  Eye,
+  FileSearch,
   Phone,
+  Plus,
   RefreshCw,
   Search,
   User,
-  Users,
   X,
 } from 'lucide-react';
 import { ORDER_STATUSES } from '../constants';
 import {
   fetchAllBills,
   fetchAllCustomers,
-  sendWhatsAppBillViaEdgeFunction,
-  settleBillBalance,
+  fetchBillByNo,
   updateBillStatus,
 } from '../lib/dataService';
 import type { Bill, Customer, OrderStatus } from '../types';
@@ -24,20 +22,11 @@ import {
   formatBillNo,
   formatDateDDMMYYYY,
   formatMoney,
+  sanitizePhone,
 } from '../utils/format';
-import { generateA6ReceiptPdf } from '../utils/pdfExport';
-import { buildWhatsAppBillUrl } from '../utils/whatsapp';
+import { NewBillPage } from './NewBillPage';
 
-type FilterPill = 'All' | OrderStatus | 'Pending Balance';
-
-const FILTER_PILLS: FilterPill[] = [
-  'All',
-  'Received',
-  'Processing',
-  'Ready',
-  'Delivered',
-  'Pending Balance',
-];
+type PageMode = 'search-customer' | 'edit-bill';
 
 const STATUS_BADGE_STYLES: Record<OrderStatus, string> = {
   Received: 'bg-slate-100 text-slate-800 border-slate-300',
@@ -48,18 +37,39 @@ const STATUS_BADGE_STYLES: Record<OrderStatus, string> = {
 
 interface CustomersPageProps {
   refreshTrigger?: number;
+  onNewBillForCustomer?: (customer: { phone: string; name: string }) => void;
+  onEditBill?: (bill: Bill) => void;
+  onPreviewBill?: (billNo: number) => void;
+  onBillUpdated?: () => void;
 }
 
 export const CustomersPage: React.FC<CustomersPageProps> = ({
   refreshTrigger = 0,
+  onNewBillForCustomer,
+  onEditBill,
+  onPreviewBill,
+  onBillUpdated,
 }) => {
+  const [mode, setMode] = useState<PageMode>('search-customer');
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [bills, setBills] = useState<Bill[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
-  const [searchQuery, setSearchQuery] = useState<string>('');
-  const [activeFilter, setActiveFilter] = useState<FilterPill>('All');
+
+  // Option 1: Search Customer by Mobile Number
+  const [phoneInput, setPhoneInput] = useState<string>('');
+  const [showSuggestions, setShowSuggestions] = useState<boolean>(false);
+  const [highlightIdx, setHighlightIdx] = useState<number>(-1);
   const [selectedPhone, setSelectedPhone] = useState<string | null>(null);
+  const [searchMessage, setSearchMessage] = useState<string>('');
   const [busyBillNo, setBusyBillNo] = useState<number | null>(null);
+  const phoneSearchRef = useRef<HTMLInputElement>(null);
+
+  // Option 2: Edit Bill by Bill Number
+  const [billNoInput, setBillNoInput] = useState<string>('');
+  const [loadingBill, setLoadingBill] = useState<boolean>(false);
+  const [billLookupError, setBillLookupError] = useState<string>('');
+  const [loadedEditBill, setLoadedEditBill] = useState<Bill | null>(null);
+  const billNoRef = useRef<HTMLInputElement>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -76,14 +86,23 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
     loadData();
   }, [loadData, refreshTrigger]);
 
-  // Compute customer aggregates from bills
-  const customerStats = useMemo(() => {
+  // Auto-focus active mode input
+  useEffect(() => {
+    if (mode === 'search-customer') {
+      setTimeout(() => phoneSearchRef.current?.focus(), 0);
+    } else {
+      setTimeout(() => billNoRef.current?.focus(), 0);
+    }
+  }, [mode]);
+
+  // Build customer index from customers + bills
+  const customerIndex = useMemo(() => {
     const map = new Map<
       string,
       {
         customer: Customer;
-        visits: number;
-        lifetimeSpend: number;
+        totalOrders: number;
+        totalSpent: number;
         pendingBalance: number;
       }
     >();
@@ -91,8 +110,8 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
     for (const c of customers) {
       map.set(c.phone, {
         customer: c,
-        visits: 0,
-        lifetimeSpend: 0,
+        totalOrders: 0,
+        totalSpent: 0,
         pendingBalance: 0,
       });
     }
@@ -100,8 +119,8 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
     for (const b of bills) {
       const existing = map.get(b.customer_phone);
       if (existing) {
-        existing.visits += 1;
-        existing.lifetimeSpend += b.net_amount;
+        existing.totalOrders += 1;
+        existing.totalSpent += b.net_amount;
         existing.pendingBalance += b.balance;
       } else {
         map.set(b.customer_phone, {
@@ -111,63 +130,71 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
             name: b.customer_name,
             created_at: b.created_at,
           },
-          visits: 1,
-          lifetimeSpend: b.net_amount,
+          totalOrders: 1,
+          totalSpent: b.net_amount,
           pendingBalance: b.balance,
         });
       }
     }
 
-    return Array.from(map.values()).sort((a, b) => b.visits - a.visits);
+    return Array.from(map.values());
   }, [customers, bills]);
 
-  const filteredCustomers = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase().replace(/^#/, '');
-    if (!q) return customerStats;
+  const phoneSuggestions = useMemo(() => {
+    const digits = sanitizePhone(phoneInput);
+    if (!digits) return [];
+    return customerIndex
+      .filter((entry) => entry.customer.phone.includes(digits))
+      .slice(0, 8);
+  }, [customerIndex, phoneInput]);
 
-    // Also match customers who have a matching bill_no
-    const matchingPhonesFromBills = new Set(
-      bills
-        .filter((b) => formatBillNo(b.bill_no).includes(q) || String(b.bill_no).includes(q))
-        .map((b) => b.customer_phone)
-    );
-
-    return customerStats.filter(
-      ({ customer }) =>
-        customer.name.toLowerCase().includes(q) ||
-        customer.phone.includes(q) ||
-        matchingPhonesFromBills.has(customer.phone)
-    );
-  }, [customerStats, bills, searchQuery]);
-
-  const selectedCustomerProfile = useMemo(() => {
+  const selectedCustomerSummary = useMemo(() => {
     if (!selectedPhone) return null;
-    return customerStats.find((s) => s.customer.phone === selectedPhone) || null;
-  }, [customerStats, selectedPhone]);
+    return (
+      customerIndex.find((entry) => entry.customer.phone === selectedPhone) ||
+      null
+    );
+  }, [customerIndex, selectedPhone]);
 
-  const filteredBills = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase().replace(/^#/, '');
-    return bills.filter((bill) => {
-      if (selectedPhone && bill.customer_phone !== selectedPhone) {
-        return false;
-      }
-      if (activeFilter === 'Pending Balance') {
-        if (bill.balance <= 0) return false;
-      } else if (activeFilter !== 'All') {
-        if (bill.status !== activeFilter) return false;
-      }
-      if (q) {
-        const billStr = formatBillNo(bill.bill_no).toLowerCase();
-        const matches =
-          bill.customer_name.toLowerCase().includes(q) ||
-          bill.customer_phone.toLowerCase().includes(q) ||
-          billStr.includes(q) ||
-          String(bill.bill_no).includes(q);
-        if (!matches) return false;
-      }
-      return true;
-    });
-  }, [bills, selectedPhone, activeFilter, searchQuery]);
+  const customerBills = useMemo(() => {
+    if (!selectedPhone) return [];
+    return bills
+      .filter((b) => b.customer_phone === selectedPhone)
+      .sort((a, b) => b.bill_no - a.bill_no);
+  }, [bills, selectedPhone]);
+
+  const selectCustomerByPhone = (phone: string) => {
+    setPhoneInput(phone);
+    setSelectedPhone(phone);
+    setShowSuggestions(false);
+    setHighlightIdx(-1);
+    setSearchMessage('');
+  };
+
+  const handlePhoneSearchSubmit = (e?: React.FormEvent) => {
+    e?.preventDefault();
+    const digits = sanitizePhone(phoneInput);
+    if (!digits) {
+      setSelectedPhone(null);
+      setSearchMessage('Enter a 10-digit mobile number to search.');
+      return;
+    }
+
+    const exact = customerIndex.find((entry) => entry.customer.phone === digits);
+    if (exact) {
+      selectCustomerByPhone(exact.customer.phone);
+      return;
+    }
+
+    if (phoneSuggestions.length === 1) {
+      selectCustomerByPhone(phoneSuggestions[0].customer.phone);
+      return;
+    }
+
+    setSelectedPhone(null);
+    setShowSuggestions(false);
+    setSearchMessage(`No customer found for mobile number "${digits}".`);
+  };
 
   const handleStatusChange = async (billNo: number, newStatus: OrderStatus) => {
     setBusyBillNo(billNo);
@@ -183,476 +210,555 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
     }
   };
 
-  const handleSettleBalance = async (billNo: number) => {
-    setBusyBillNo(billNo);
-    try {
-      const updated = await settleBillBalance(billNo);
-      if (updated) {
-        setBills((prev) =>
-          prev.map((b) => (b.bill_no === billNo ? updated : b))
-        );
-      }
-    } finally {
-      setBusyBillNo(null);
+  const handleBillNoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const digitsOnly = e.target.value.replace(/\D/g, '').slice(0, 6);
+    setBillNoInput(digitsOnly);
+    setBillLookupError('');
+  };
+
+  const handleBillNoBlur = () => {
+    const num = Number(billNoInput);
+    if (billNoInput && Number.isFinite(num) && num > 0) {
+      setBillNoInput(formatBillNo(num));
     }
   };
 
-  const handleDownloadPdf = async (bill: Bill) => {
-    setBusyBillNo(bill.bill_no);
-    try {
-      await generateA6ReceiptPdf({
-        billNo: bill.bill_no,
-        customerName: bill.customer_name,
-        customerPhone: bill.customer_phone,
-        bookingDate: bill.booking_date,
-        dueDate: bill.due_date,
-        items: bill.items,
-        totalQty: bill.total_qty,
-        subTotal: bill.sub_total,
-        additionalCharges: bill.additional_charges,
-        discount: bill.discount,
-        netAmount: bill.net_amount,
-        advance: bill.advance,
-        balance: bill.balance,
-      });
-    } finally {
-      setBusyBillNo(null);
+  const handleLoadBill = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    const num = Number(billNoInput);
+    if (!billNoInput || !Number.isFinite(num) || num <= 0) {
+      setBillLookupError('Please enter a valid Bill No (e.g. 1 or 000001).');
+      billNoRef.current?.focus();
+      return;
     }
-  };
 
-  const handleRetryWhatsApp = async (bill: Bill) => {
-    if (!bill.pdf_url) return;
-    setBusyBillNo(bill.bill_no);
+    const padded = formatBillNo(num);
+    setBillNoInput(padded);
+    setBillLookupError('');
+    setLoadingBill(true);
+
     try {
-      const res = await sendWhatsAppBillViaEdgeFunction({
-        billNo: bill.bill_no,
-        phone: bill.customer_phone,
-        customerName: bill.customer_name,
-        totalPieces: bill.total_qty,
-        netAmount: bill.net_amount,
-        balance: bill.balance,
-        dueDate: bill.due_date,
-        pdfUrl: bill.pdf_url,
-      });
-      if (res.sent) {
-        setBills((prev) =>
-          prev.map((b) =>
-            b.bill_no === bill.bill_no ? { ...b, whatsapp_sent: true } : b
-          )
+      const found = await fetchBillByNo(num);
+      if (!found) {
+        setLoadedEditBill(null);
+        setBillLookupError(
+          `Bill #${padded} was not found in Supabase or local cache.`
         );
+        return;
       }
+      setLoadedEditBill(found);
     } finally {
-      setBusyBillNo(null);
+      setLoadingBill(false);
     }
   };
 
   return (
     <div className="mx-auto max-w-[1600px] px-3 py-4 sm:px-6">
-      {/* Unified Search & Filter Bar */}
-      <div className="mb-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search by Customer Name, 10-digit Mobile, or Bill No (e.g. 000001)..."
-              className="pos-input w-full rounded-lg border border-slate-300 bg-white py-2.5 pl-10 pr-10 text-sm font-medium text-slate-900 placeholder:text-slate-400"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            )}
+      {/* Top Mode Switcher */}
+      <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <button
+          type="button"
+          onClick={() => setMode('search-customer')}
+          className={`flex items-center gap-3.5 rounded-xl border p-4 text-left transition ${
+            mode === 'search-customer'
+              ? 'border-[#16A34A] bg-[#ECFDF5] shadow-sm'
+              : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'
+          }`}
+        >
+          <div
+            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${
+              mode === 'search-customer'
+                ? 'bg-[#16A34A] text-white'
+                : 'bg-slate-100 text-slate-600'
+            }`}
+          >
+            <Phone className="h-5 w-5" />
           </div>
-
-          <div className="flex flex-wrap items-center gap-1.5">
-            {FILTER_PILLS.map((pill) => (
-              <button
-                key={pill}
-                type="button"
-                onClick={() => setActiveFilter(pill)}
-                className={`rounded-lg px-3 py-2 text-xs font-bold transition-colors ${
-                  activeFilter === pill
-                    ? 'bg-[#14532d] text-white shadow-sm'
-                    : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
-                }`}
-              >
-                {pill}
-              </button>
-            ))}
-            <button
-              type="button"
-              onClick={loadData}
-              className="ml-1 inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
-              title="Refresh"
+          <div>
+            <div
+              className={`text-sm font-extrabold ${
+                mode === 'search-customer' ? 'text-[#14532D]' : 'text-slate-900'
+              }`}
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-              Refresh
-            </button>
+              Option 1: Search Customer by Mobile Number
+            </div>
+            <p className="text-xs text-slate-500">
+              Look up a customer to view summary stats and all previous bills
+            </p>
           </div>
-        </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setMode('edit-bill')}
+          className={`flex items-center gap-3.5 rounded-xl border p-4 text-left transition ${
+            mode === 'edit-bill'
+              ? 'border-[#16A34A] bg-[#ECFDF5] shadow-sm'
+              : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'
+          }`}
+        >
+          <div
+            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${
+              mode === 'edit-bill'
+                ? 'bg-[#16A34A] text-white'
+                : 'bg-slate-100 text-slate-600'
+            }`}
+          >
+            <FileSearch className="h-5 w-5" />
+          </div>
+          <div>
+            <div
+              className={`text-sm font-extrabold ${
+                mode === 'edit-bill' ? 'text-[#14532D]' : 'text-slate-900'
+              }`}
+            >
+              Option 2: Edit Bill by Bill Number
+            </div>
+            <p className="text-xs text-slate-500">
+              Load any bill by Bill No (e.g. 000001) and edit all details
+            </p>
+          </div>
+        </button>
       </div>
 
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        {/* LEFT: CUSTOMER DIRECTORY */}
-        <div className="lg:col-span-4">
-          <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-            <div className="mb-3 flex items-center justify-between border-b border-slate-100 pb-2.5">
-              <div className="flex items-center gap-2">
-                <Users className="h-4 w-4 text-slate-700" />
-                <h3 className="text-sm font-extrabold uppercase tracking-wide text-slate-900">
-                  Customers ({filteredCustomers.length})
-                </h3>
-              </div>
-              {selectedPhone && (
-                <button
-                  type="button"
-                  onClick={() => setSelectedPhone(null)}
-                  className="text-xs font-bold text-blue-700 hover:underline"
-                >
-                  Show All Bills
-                </button>
-              )}
-            </div>
-
-            {filteredCustomers.length === 0 ? (
-              <p className="py-8 text-center text-xs text-slate-500">
-                No customers found. Create a new bill to add customers automatically.
-              </p>
-            ) : (
-              <div className="max-h-[600px] space-y-2 overflow-y-auto pr-1">
-                {filteredCustomers.map(({ customer, visits, lifetimeSpend, pendingBalance }) => {
-                  const isSelected = selectedPhone === customer.phone;
-                  return (
-                    <button
-                      key={customer.phone}
-                      type="button"
-                      onClick={() =>
-                        setSelectedPhone(isSelected ? null : customer.phone)
+      {/* OPTION 1: SEARCH CUSTOMER BY MOBILE NUMBER */}
+      {mode === 'search-customer' && (
+        <div className="space-y-5">
+          {/* Search Card */}
+          <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+            <form
+              onSubmit={handlePhoneSearchSubmit}
+              className="flex flex-col gap-3 sm:flex-row sm:items-center"
+            >
+              <div className="relative flex-1">
+                <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  ref={phoneSearchRef}
+                  type="tel"
+                  inputMode="numeric"
+                  maxLength={10}
+                  value={phoneInput}
+                  onChange={(e) => {
+                    const digits = sanitizePhone(e.target.value);
+                    setPhoneInput(digits);
+                    setSearchMessage('');
+                    setShowSuggestions(digits.length > 0);
+                    setHighlightIdx(-1);
+                    if (digits.length === 10) {
+                      const exact = customerIndex.find(
+                        (entry) => entry.customer.phone === digits
+                      );
+                      if (exact) {
+                        selectCustomerByPhone(exact.customer.phone);
                       }
-                      className={`w-full rounded-lg border p-3 text-left transition ${
-                        isSelected
-                          ? 'border-slate-900 bg-slate-900 text-white shadow-sm'
-                          : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <div className="text-sm font-extrabold uppercase">
-                            {customer.name}
-                          </div>
-                          <div
-                            className={`mt-0.5 flex items-center gap-1 font-mono text-xs ${
-                              isSelected ? 'text-slate-300' : 'text-slate-500'
-                            }`}
-                          >
-                            <Phone className="h-3 w-3" />
-                            {customer.phone}
-                          </div>
-                        </div>
-                        <div className="text-right">
-                          <span
-                            className={`inline-block rounded px-2 py-0.5 text-[11px] font-bold ${
-                              isSelected
-                                ? 'bg-slate-800 text-slate-200'
-                                : 'bg-slate-100 text-slate-700'
-                            }`}
-                          >
-                            {visits} {visits === 1 ? 'bill' : 'bills'}
-                          </span>
-                        </div>
-                      </div>
+                    } else if (digits.length === 0) {
+                      setSelectedPhone(null);
+                    }
+                  }}
+                  onFocus={() => {
+                    if (phoneInput.length > 0) setShowSuggestions(true);
+                  }}
+                  onBlur={() => {
+                    setTimeout(() => setShowSuggestions(false), 150);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'ArrowDown' && phoneSuggestions.length > 0) {
+                      e.preventDefault();
+                      setShowSuggestions(true);
+                      setHighlightIdx((prev) =>
+                        prev < phoneSuggestions.length - 1 ? prev + 1 : 0
+                      );
+                      return;
+                    }
+                    if (e.key === 'ArrowUp' && phoneSuggestions.length > 0) {
+                      e.preventDefault();
+                      setShowSuggestions(true);
+                      setHighlightIdx((prev) =>
+                        prev > 0 ? prev - 1 : phoneSuggestions.length - 1
+                      );
+                      return;
+                    }
+                    if (e.key === 'Escape') {
+                      setShowSuggestions(false);
+                      setHighlightIdx(-1);
+                      return;
+                    }
+                    if (
+                      e.key === 'Enter' &&
+                      showSuggestions &&
+                      highlightIdx >= 0 &&
+                      phoneSuggestions[highlightIdx]
+                    ) {
+                      e.preventDefault();
+                      selectCustomerByPhone(
+                        phoneSuggestions[highlightIdx].customer.phone
+                      );
+                    }
+                  }}
+                  placeholder="Enter 10-digit Customer Mobile Number..."
+                  className="pos-input w-full border border-slate-300 bg-white py-2.5 pl-10 pr-10 font-mono text-sm font-semibold text-slate-900 placeholder:font-sans placeholder:font-normal placeholder:text-slate-400"
+                />
+                {phoneInput && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPhoneInput('');
+                      setSelectedPhone(null);
+                      setSearchMessage('');
+                      setShowSuggestions(false);
+                      phoneSearchRef.current?.focus();
+                    }}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
 
-                      <div
-                        className={`mt-2 flex items-center justify-between border-t pt-2 text-xs ${
-                          isSelected ? 'border-slate-700' : 'border-slate-100'
+                {/* Live Type-Ahead Suggestions */}
+                {showSuggestions && phoneSuggestions.length > 0 && (
+                  <div className="absolute left-0 right-0 top-full z-30 mt-1 max-h-64 overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-lg">
+                    {phoneSuggestions.map((entry, idx) => (
+                      <button
+                        key={entry.customer.phone}
+                        type="button"
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          selectCustomerByPhone(entry.customer.phone);
+                        }}
+                        className={`flex w-full items-center justify-between border-b border-slate-100 px-3.5 py-2.5 text-left text-xs last:border-b-0 ${
+                          idx === highlightIdx
+                            ? 'bg-[#ECFDF5] text-[#14532D]'
+                            : 'hover:bg-slate-50'
                         }`}
                       >
-                        <span>Spend: ₹{formatMoney(lifetimeSpend)}</span>
-                        {pendingBalance > 0 ? (
-                          <span
-                            className={`font-bold ${
-                              isSelected ? 'text-amber-300' : 'text-amber-700'
-                            }`}
-                          >
-                            Due: ₹{formatMoney(pendingBalance)}
+                        <div>
+                          <span className="font-mono font-bold text-slate-900">
+                            {entry.customer.phone}
                           </span>
-                        ) : (
-                          <span
-                            className={`font-semibold ${
-                              isSelected ? 'text-emerald-300' : 'text-emerald-700'
-                            }`}
-                          >
-                            Settled
+                          <span className="ml-2 font-bold uppercase text-slate-700">
+                            {entry.customer.name}
                           </span>
-                        )}
-                      </div>
-                    </button>
-                  );
-                })}
+                        </div>
+                        <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+                          {entry.totalOrders}{' '}
+                          {entry.totalOrders === 1 ? 'bill' : 'bills'}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="submit"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-[6px] bg-[#16A34A] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#15803D]"
+                >
+                  <Search className="h-3.5 w-3.5" />
+                  Search
+                </button>
+                <button
+                  type="button"
+                  onClick={loadData}
+                  className="inline-flex items-center gap-1 rounded-[6px] border border-slate-300 bg-white px-3 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                  title="Refresh"
+                >
+                  <RefreshCw
+                    className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`}
+                  />
+                  Refresh
+                </button>
+              </div>
+            </form>
+
+            {searchMessage && (
+              <p className="mt-3 text-xs font-semibold text-amber-700">
+                {searchMessage}
+              </p>
             )}
           </div>
-        </div>
 
-        {/* RIGHT: SELECTED CUSTOMER PROFILE + BILL HISTORY */}
-        <div className="space-y-4 lg:col-span-8">
-          {selectedCustomerProfile && (
-            <div className="rounded-xl border border-slate-300 bg-white p-4 shadow-sm sm:p-5">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <div className="flex h-11 w-11 items-center justify-center rounded-full bg-slate-900 text-white">
-                    <User className="h-5 w-5" />
-                  </div>
-                  <div>
-                    <h3 className="text-lg font-extrabold uppercase text-slate-900">
-                      {selectedCustomerProfile.customer.name}
-                    </h3>
-                    <p className="font-mono text-sm font-semibold text-slate-600">
-                      {selectedCustomerProfile.customer.phone}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap gap-3">
-                  <div className="rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2">
-                    <span className="block text-[10px] font-bold uppercase text-slate-500">
-                      Total Visits
-                    </span>
-                    <span className="text-base font-black text-slate-900">
-                      {selectedCustomerProfile.visits}
-                    </span>
-                  </div>
-                  <div className="rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2">
-                    <span className="block text-[10px] font-bold uppercase text-slate-500">
-                      Lifetime Spend
-                    </span>
-                    <span className="text-base font-black text-slate-900">
-                      ₹{formatMoney(selectedCustomerProfile.lifetimeSpend)}
-                    </span>
-                  </div>
-                  <div className="rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2">
-                    <span className="block text-[10px] font-bold uppercase text-amber-800">
-                      Pending Balance
-                    </span>
-                    <span className="text-base font-black text-amber-950">
-                      ₹{formatMoney(selectedCustomerProfile.pendingBalance)}
-                    </span>
-                  </div>
-                </div>
-              </div>
+          {/* Empty Prompt (No Full List Rendered by Default) */}
+          {!selectedCustomerSummary && !searchMessage && (
+            <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center">
+              <Phone className="mx-auto mb-2.5 h-8 w-8 text-slate-300" />
+              <p className="text-sm font-bold text-slate-700">
+                Search a customer by mobile number
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                Type digits above to see live suggestions or press Enter to view
+                all previous bills for that customer.
+              </p>
             </div>
           )}
 
-          {/* Bills List */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between px-1">
-              <h3 className="text-sm font-extrabold uppercase tracking-wide text-slate-700">
-                {selectedCustomerProfile
-                  ? `Bills for ${selectedCustomerProfile.customer.name}`
-                  : 'All Bills'}{' '}
-                ({filteredBills.length})
-              </h3>
-            </div>
-
-            {filteredBills.length === 0 ? (
-              <div className="rounded-xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
-                No bills match the current search or filter.
-              </div>
-            ) : (
-              filteredBills.map((bill) => (
-                <div
-                  key={bill.bill_no}
-                  className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-slate-300"
-                >
-                  <div className="flex flex-col gap-3 border-b border-slate-100 pb-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="flex flex-wrap items-center gap-2.5">
-                      <span className="rounded-lg bg-slate-900 px-2.5 py-1 font-mono text-xs font-black text-white">
-                        #{formatBillNo(bill.bill_no)}
-                      </span>
-                      <div>
-                        <span className="text-sm font-extrabold uppercase text-slate-900">
-                          {bill.customer_name}
-                        </span>
-                        <span className="ml-2 font-mono text-xs font-semibold text-slate-500">
-                          {bill.customer_phone}
-                        </span>
-                      </div>
+          {/* Customer Summary Header + Bills Table */}
+          {selectedCustomerSummary && (
+            <>
+              <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+                <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                  <div className="flex items-center gap-3.5">
+                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#16A34A] text-white">
+                      <User className="h-6 w-6" />
                     </div>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        className={`rounded-md border px-2.5 py-1 text-xs font-bold ${
-                          STATUS_BADGE_STYLES[bill.status]
-                        }`}
-                      >
-                        {bill.status}
-                      </span>
-
-                      <select
-                        value={bill.status}
-                        disabled={busyBillNo === bill.bill_no}
-                        onChange={(e) =>
-                          handleStatusChange(
-                            bill.bill_no,
-                            e.target.value as OrderStatus
-                          )
-                        }
-                        aria-label={`Update status for bill ${bill.bill_no}`}
-                        className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-800"
-                      >
-                        {ORDER_STATUSES.map((st) => (
-                          <option key={st} value={st}>
-                            {st}
-                          </option>
-                        ))}
-                      </select>
+                    <div>
+                      <h3 className="text-lg font-extrabold uppercase text-slate-900">
+                        {selectedCustomerSummary.customer.name}
+                      </h3>
+                      <p className="font-mono text-sm font-semibold text-slate-600">
+                        {selectedCustomerSummary.customer.phone}
+                      </p>
                     </div>
                   </div>
 
-                  {/* Dates & Items Summary */}
-                  <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-12">
-                    <div className="sm:col-span-7">
-                      <div className="mb-1.5 flex flex-wrap gap-4 text-xs text-slate-600">
-                        <span>
-                          <strong>Booking:</strong>{' '}
-                          {formatDateDDMMYYYY(bill.booking_date)}
-                        </span>
-                        <span>
-                          <strong>Due:</strong>{' '}
-                          {formatDateDDMMYYYY(bill.due_date)}
-                        </span>
-                        <span>
-                          <strong>Pieces:</strong> {bill.total_qty}
-                        </span>
-                      </div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {bill.items.map((item, idx) => (
-                          <span
-                            key={item.id || idx}
-                            className="inline-flex items-center gap-1 rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold text-slate-800"
-                          >
-                            {item.qty}× {item.clothName}{' '}
-                            <span className="font-extrabold text-slate-900">
-                              [{item.serviceCode}]
-                            </span>
-                          </span>
-                        ))}
-                      </div>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <div className="rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2">
+                      <span className="block text-[10px] font-bold uppercase text-slate-500">
+                        Total Orders
+                      </span>
+                      <span className="text-base font-black text-slate-900">
+                        {selectedCustomerSummary.totalOrders}
+                      </span>
                     </div>
-
-                    {/* Financials & Actions */}
-                    <div className="flex flex-col justify-between gap-2 sm:col-span-5 sm:items-end">
-                      <div className="flex flex-wrap gap-3 text-xs sm:justify-end">
-                        <span>
-                          Net:{' '}
-                          <strong className="text-slate-900">
-                            ₹{formatMoney(bill.net_amount)}
-                          </strong>
-                        </span>
-                        <span>
-                          Adv:{' '}
-                          <strong className="text-slate-700">
-                            ₹{formatMoney(bill.advance)}
-                          </strong>
-                        </span>
-                        <span>
-                          Bal:{' '}
-                          <strong
-                            className={
-                              bill.balance > 0
-                                ? 'text-amber-700'
-                                : 'text-emerald-700'
-                            }
-                          >
-                            ₹{formatMoney(bill.balance)}
-                          </strong>
-                        </span>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const url = buildWhatsAppBillUrl({
-                              phone: bill.customer_phone,
-                              customerName: bill.customer_name,
-                              billNo: bill.bill_no,
-                              totalPieces: bill.total_qty,
-                              netAmount: bill.net_amount,
-                              advance: bill.advance,
-                              balance: bill.balance,
-                              dueDate: bill.due_date,
-                              pdfUrl: bill.pdf_url,
-                            });
-                            window.open(url, '_blank', 'noopener,noreferrer');
-                          }}
-                          className="inline-flex items-center gap-1 rounded-lg bg-[#14532d] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#114224]"
-                        >
-                          <MessageCircle className="h-3.5 w-3.5" />
-                          Send WhatsApp
-                        </button>
-
-                        {bill.whatsapp_sent ? (
-                          <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700 border border-emerald-200">
-                            WhatsApp Sent ✓
-                          </span>
-                        ) : (
-                          bill.pdf_url && (
-                            <button
-                              type="button"
-                              disabled={busyBillNo === bill.bill_no}
-                              onClick={() => handleRetryWhatsApp(bill)}
-                              className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs font-bold text-amber-800 hover:bg-amber-100 disabled:opacity-50"
-                            >
-                              <MessageCircle className="h-3.5 w-3.5" />
-                              Retry WhatsApp Send
-                            </button>
-                          )
-                        )}
-
-                        {bill.balance > 0 ? (
-                          <button
-                            type="button"
-                            disabled={busyBillNo === bill.bill_no}
-                            onClick={() => handleSettleBalance(bill.bill_no)}
-                            className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
-                          >
-                            <IndianRupee className="h-3.5 w-3.5" />
-                            Settle Balance
-                          </button>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700">
-                            <CheckCircle2 className="h-3.5 w-3.5" />
-                            Paid
-                          </span>
-                        )}
-
-                        <button
-                          type="button"
-                          disabled={busyBillNo === bill.bill_no}
-                          onClick={() => handleDownloadPdf(bill)}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-800 hover:bg-slate-50 disabled:opacity-50"
-                        >
-                          <FileDown className="h-3.5 w-3.5" />
-                          Download A6 PDF
-                        </button>
-                      </div>
+                    <div className="rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2">
+                      <span className="block text-[10px] font-bold uppercase text-slate-500">
+                        Total Spent
+                      </span>
+                      <span className="text-base font-black text-slate-900">
+                        ₹{formatMoney(selectedCustomerSummary.totalSpent)}
+                      </span>
                     </div>
+                    <div className="rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2">
+                      <span className="block text-[10px] font-bold uppercase text-amber-800">
+                        Pending Balance
+                      </span>
+                      <span className="text-base font-black text-amber-950">
+                        ₹{formatMoney(selectedCustomerSummary.pendingBalance)}
+                      </span>
+                    </div>
+                    {onNewBillForCustomer && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onNewBillForCustomer({
+                            phone: selectedCustomerSummary.customer.phone,
+                            name: selectedCustomerSummary.customer.name,
+                          })
+                        }
+                        className="inline-flex items-center gap-1.5 rounded-[6px] bg-[#16A34A] px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-[#15803D]"
+                      >
+                        <Plus className="h-4 w-4" />
+                        New Bill for Customer
+                      </button>
+                    )}
                   </div>
                 </div>
-              ))
+              </div>
+
+              {/* Customer's Previous Bills Table */}
+              <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+                <div className="border-b border-slate-200 bg-slate-50 px-4 py-3">
+                  <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-700">
+                    Previous Bills ({customerBills.length})
+                  </h4>
+                </div>
+
+                {customerBills.length === 0 ? (
+                  <div className="p-8 text-center text-xs text-slate-500">
+                    No bills recorded for this customer yet.
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[900px] border-collapse text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-slate-200 bg-slate-50/70 text-[11px] font-bold uppercase text-slate-500">
+                          <th className="px-4 py-3">Bill No</th>
+                          <th className="px-4 py-3">Booking Date</th>
+                          <th className="px-4 py-3">Due Date</th>
+                          <th className="px-4 py-3">Items Summary</th>
+                          <th className="px-4 py-3 text-right">Net Amount</th>
+                          <th className="px-4 py-3 text-right">Paid</th>
+                          <th className="px-4 py-3 text-right">Balance Due</th>
+                          <th className="px-4 py-3">Status</th>
+                          <th className="px-4 py-3 text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {customerBills.map((bill) => (
+                          <tr
+                            key={bill.bill_no}
+                            className="hover:bg-slate-50/80"
+                          >
+                            <td className="px-4 py-3 font-mono font-extrabold text-slate-900">
+                              #{formatBillNo(bill.bill_no)}
+                            </td>
+                            <td className="px-4 py-3 text-slate-600">
+                              {formatDateDDMMYYYY(bill.booking_date)}
+                            </td>
+                            <td className="px-4 py-3 text-slate-600">
+                              {formatDateDDMMYYYY(bill.due_date)}
+                            </td>
+                            <td className="px-4 py-3">
+                              <div className="flex max-w-xs flex-wrap gap-1">
+                                {bill.items.map((item, idx) => (
+                                  <span
+                                    key={item.id || idx}
+                                    className="inline-flex items-center gap-1 rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[11px] font-semibold text-slate-700"
+                                  >
+                                    {item.qty}× {item.clothName} [{item.serviceCode}]
+                                  </span>
+                                ))}
+                              </div>
+                            </td>
+                            <td className="px-4 py-3 text-right font-bold text-slate-900">
+                              ₹{formatMoney(bill.net_amount)}
+                            </td>
+                            <td className="px-4 py-3 text-right font-semibold text-slate-700">
+                              ₹{formatMoney(bill.advance)}
+                            </td>
+                            <td
+                              className={`px-4 py-3 text-right font-bold ${
+                                bill.balance > 0
+                                  ? 'text-amber-700'
+                                  : 'text-emerald-700'
+                              }`}
+                            >
+                              ₹{formatMoney(bill.balance)}
+                            </td>
+                            <td className="px-4 py-3">
+                              <select
+                                value={bill.status}
+                                disabled={busyBillNo === bill.bill_no}
+                                onChange={(e) =>
+                                  handleStatusChange(
+                                    bill.bill_no,
+                                    e.target.value as OrderStatus
+                                  )
+                                }
+                                aria-label={`Status for bill ${bill.bill_no}`}
+                                className={`rounded-md border px-2 py-1 text-[11px] font-bold ${
+                                  STATUS_BADGE_STYLES[bill.status]
+                                }`}
+                              >
+                                {ORDER_STATUSES.map((st) => (
+                                  <option key={st} value={st}>
+                                    {st}
+                                  </option>
+                                ))}
+                              </select>
+                            </td>
+                            <td className="px-4 py-3">
+                              <div className="flex items-center justify-end gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (onEditBill) {
+                                      onEditBill(bill);
+                                    } else {
+                                      setBillNoInput(formatBillNo(bill.bill_no));
+                                      setLoadedEditBill(bill);
+                                      setMode('edit-bill');
+                                    }
+                                  }}
+                                  className="inline-flex items-center gap-1 rounded-[6px] border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] font-bold text-amber-900 hover:bg-amber-100"
+                                >
+                                  <Edit3 className="h-3 w-3" />
+                                  Edit Bill
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => onPreviewBill?.(bill.bill_no)}
+                                  className="inline-flex items-center gap-1 rounded-[6px] border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-800 hover:bg-slate-50"
+                                >
+                                  <Eye className="h-3 w-3" />
+                                  Preview / Print
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* OPTION 2: EDIT BILL BY BILL NUMBER */}
+      {mode === 'edit-bill' && (
+        <div className="space-y-4">
+          <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+            <form
+              onSubmit={handleLoadBill}
+              className="flex flex-col gap-3 sm:flex-row sm:items-center"
+            >
+              <div className="flex-1">
+                <label className="mb-1 block text-xs font-bold text-slate-700">
+                  Bill No (accepts 1 or 000001)
+                </label>
+                <div className="flex items-center gap-2">
+                  <div className="relative flex-1">
+                    <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 font-mono text-sm font-bold text-slate-400">
+                      #
+                    </span>
+                    <input
+                      ref={billNoRef}
+                      type="text"
+                      inputMode="numeric"
+                      value={billNoInput}
+                      onChange={handleBillNoChange}
+                      onBlur={handleBillNoBlur}
+                      placeholder="000001"
+                      className="pos-input w-full border border-slate-300 bg-white py-2.5 pl-8 pr-4 font-mono text-sm font-bold text-slate-900 placeholder:text-slate-400"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={loadingBill}
+                    className="inline-flex items-center gap-1.5 rounded-[6px] bg-[#16A34A] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#15803D] disabled:opacity-50"
+                  >
+                    <FileSearch className="h-3.5 w-3.5" />
+                    {loadingBill ? 'Loading...' : 'Load Bill'}
+                  </button>
+                </div>
+              </div>
+            </form>
+
+            {billLookupError && (
+              <p className="mt-3 text-xs font-semibold text-rose-700">
+                {billLookupError}
+              </p>
             )}
           </div>
+
+          {!loadedEditBill ? (
+            <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center">
+              <FileSearch className="mx-auto mb-2.5 h-8 w-8 text-slate-300" />
+              <p className="text-sm font-bold text-slate-700">
+                Enter a Bill Number to load and edit
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                Works both online with Supabase and offline with local cache.
+              </p>
+            </div>
+          ) : (
+            <div className="-mx-4 sm:-mx-6">
+              <NewBillPage
+                editBill={loadedEditBill}
+                onCancelEdit={() => setLoadedEditBill(null)}
+                onPreviewBill={onPreviewBill}
+                onBillSaved={() => {
+                  loadData();
+                  onBillUpdated?.();
+                }}
+              />
+            </div>
+          )}
         </div>
-      </div>
+      )}
     </div>
   );
 };
-

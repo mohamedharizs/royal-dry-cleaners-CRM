@@ -20,7 +20,9 @@ import {
 import { CustomersPage } from './pages/CustomersPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { NewBillPage } from './pages/NewBillPage';
+import { PrintPreviewPage } from './pages/PrintPreviewPage';
 import { SettingsPage } from './pages/SettingsPage';
+import type { Bill } from './types';
 
 type NavTab = 'new-bill' | 'customers' | 'dashboard' | 'settings';
 
@@ -59,6 +61,13 @@ const NAV_ITEMS: {
 export function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('new-bill');
   const [crmRefreshTrigger, setCrmRefreshTrigger] = useState(0);
+  const [editingBill, setEditingBill] = useState<Bill | null>(null);
+  const [prefillCustomer, setPrefillCustomer] = useState<{
+    phone: string;
+    name: string;
+  } | null>(null);
+  const [previewBillNo, setPreviewBillNo] = useState<number | null>(null);
+  const [previewReturnTab, setPreviewReturnTab] = useState<NavTab>('customers');
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator === 'undefined' ? true : navigator.onLine
   );
@@ -193,7 +202,7 @@ export function App() {
   return (
     <div className="min-h-screen bg-[#F8FAFC] text-slate-900">
       {/* Slim Left Vertical Sidebar (Desktop) */}
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[80px] flex-col border-r border-slate-200 bg-white md:flex">
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[80px] flex-col border-r border-slate-200 bg-white print:hidden md:flex">
         {/* Top-left square brand header */}
         <div className="flex h-14 w-full shrink-0 items-center justify-center border-b border-slate-200 px-2">
           <img
@@ -212,7 +221,14 @@ export function App() {
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setActiveTab(item.id)}
+                onClick={() => {
+                  setPreviewBillNo(null);
+                  if (item.id === 'new-bill') {
+                    setEditingBill(null);
+                    setPrefillCustomer(null);
+                  }
+                  setActiveTab(item.id);
+                }}
                 className={`flex w-full flex-col items-center justify-center gap-1 border-l-[3px] px-1 py-3 text-[11px] transition-colors ${
                   isActive
                     ? 'border-[#16A34A] bg-[#ECFDF5] font-bold text-[#15803D]'
@@ -232,9 +248,9 @@ export function App() {
       </aside>
 
       {/* Main Content Shell (offset by 80px sidebar on md+) */}
-      <div className="flex min-h-screen flex-col pb-16 md:pl-[80px] md:pb-0">
+      <div className="flex min-h-screen flex-col pb-16 print:pb-0 print:pl-0 md:pl-[80px] md:pb-0">
         {/* Minimal 56px Top Header Bar */}
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-slate-200 bg-white px-4 sm:px-6">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-slate-200 bg-white px-4 print:hidden sm:px-6">
           <div className="flex items-center gap-3">
             <img
               src="/logo.png"
@@ -265,29 +281,80 @@ export function App() {
 
         {/* Active Page View */}
         <main className="flex-1">
-          {activeTab === 'new-bill' && (
-            <NewBillPage
-              onBillSaved={() => {
-                setPendingCount(getPendingSyncCount());
-                setCrmRefreshTrigger((n) => n + 1);
+          {previewBillNo !== null ? (
+            <PrintPreviewPage
+              billNo={previewBillNo}
+              onBack={() => {
+                setPreviewBillNo(null);
+                setActiveTab(previewReturnTab);
+              }}
+              onEditBill={(bill) => {
+                setPreviewBillNo(null);
+                setPrefillCustomer(null);
+                setEditingBill(bill);
+                setActiveTab('new-bill');
               }}
             />
-          )}
-          {activeTab === 'customers' && (
-            <CustomersPage refreshTrigger={crmRefreshTrigger} />
-          )}
-          {activeTab === 'dashboard' && <DashboardPage />}
-          {activeTab === 'settings' && (
-            <SettingsPage
-              status={connStatus}
-              onRefreshStatus={refreshConnection}
-            />
+          ) : (
+            <>
+              {activeTab === 'new-bill' && (
+                <NewBillPage
+                  editBill={editingBill}
+                  prefillCustomer={prefillCustomer}
+                  onCancelEdit={() => {
+                    setEditingBill(null);
+                    setActiveTab('customers');
+                  }}
+                  onPreviewBill={(billNo) => {
+                    setPreviewReturnTab('new-bill');
+                    setPreviewBillNo(billNo);
+                  }}
+                  onBillSaved={() => {
+                    setPendingCount(getPendingSyncCount());
+                    setCrmRefreshTrigger((n) => n + 1);
+                  }}
+                />
+              )}
+              {activeTab === 'customers' && (
+                <CustomersPage
+                  refreshTrigger={crmRefreshTrigger}
+                  onNewBillForCustomer={(customer) => {
+                    setEditingBill(null);
+                    setPrefillCustomer({
+                      phone: customer.phone,
+                      name: customer.name,
+                    });
+                    setActiveTab('new-bill');
+                  }}
+                  onEditBill={(bill) => {
+                    setPrefillCustomer(null);
+                    setEditingBill(bill);
+                    setActiveTab('new-bill');
+                  }}
+                  onPreviewBill={(billNo) => {
+                    setPreviewReturnTab('customers');
+                    setPreviewBillNo(billNo);
+                  }}
+                  onBillUpdated={() => {
+                    setPendingCount(getPendingSyncCount());
+                    setCrmRefreshTrigger((n) => n + 1);
+                  }}
+                />
+              )}
+              {activeTab === 'dashboard' && <DashboardPage />}
+              {activeTab === 'settings' && (
+                <SettingsPage
+                  status={connStatus}
+                  onRefreshStatus={refreshConnection}
+                />
+              )}
+            </>
           )}
         </main>
       </div>
 
       {/* Mobile Bottom Navigation */}
-      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-slate-200 bg-white md:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-slate-200 bg-white print:hidden md:hidden">
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.id;
