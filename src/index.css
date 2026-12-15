@@ -50,6 +50,8 @@
     margin: 0 !important;
     padding: 0 !important;
     width: 105mm !important;
+    min-width: 105mm !important;
+    max-width: 105mm !important;
     height: 148mm !important;
     background: #ffffff !important;
     overflow: hidden !important;
@@ -71,6 +73,8 @@
     top: 4mm !important;
     left: 4mm !important;
     width: 97mm !important;
+    min-width: 97mm !important;
+    max-width: 97mm !important;
     height: 140mm !important;
     margin: 0 !important;
     padding: 0 !important;
