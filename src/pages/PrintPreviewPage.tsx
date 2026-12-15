@@ -7,6 +7,7 @@ import {
   Plus,
   Printer,
   RefreshCw,
+  Share2,
   X,
 } from 'lucide-react';
 import {
@@ -17,7 +18,14 @@ import {
 import { fetchBillByNo } from '../lib/dataService';
 import type { Bill } from '../types';
 import { formatBillNo, formatDateDDMMYYYY, formatMoney } from '../utils/format';
-import { generateA6ReceiptPdf } from '../utils/pdfExport';
+import {
+  downloadBlob,
+  generateA6ReceiptPdf,
+  generateA6ReceiptPdfBlob,
+} from '../utils/pdfExport';
+import { buildWhatsAppBillUrl } from '../utils/whatsapp';
+
+type PrintPagesMode = 'front' | 'both';
 
 interface PrintPreviewPageProps {
   initialBillNo?: number | null;
@@ -41,7 +49,8 @@ export const PrintPreviewPage: React.FC<PrintPreviewPageProps> = ({
   const [loading, setLoading] = useState<boolean>(Boolean(initialBillNo));
   const [lookupError, setLookupError] = useState<string>('');
   const [downloading, setDownloading] = useState<boolean>(false);
-  const [showTerms, setShowTerms] = useState<boolean>(true);
+  const [sharing, setSharing] = useState<boolean>(false);
+  const [printMode, setPrintMode] = useState<PrintPagesMode>('front');
 
   const billNoInputRef = useRef<HTMLInputElement>(null);
 
@@ -140,6 +149,7 @@ export const PrintPreviewPage: React.FC<PrintPreviewPageProps> = ({
       }
     : null;
 
+  // Always generates complete 2-page A6 PDF (Front + Back)
   const handleDownloadPdf = async () => {
     if (!previewData) return;
     setDownloading(true);
@@ -150,20 +160,61 @@ export const PrintPreviewPage: React.FC<PrintPreviewPageProps> = ({
     }
   };
 
-  return (
-    <div className="mx-auto max-w-6xl p-4 sm:p-6">
-      {/* Canon LBP2900 A4 Portrait Print Layout CSS */}
-      <style>{`
-        @media print {
-          @page {
-            size: A4 portrait;
-            margin: 8mm;
+  // Always shares complete 2-page A6 PDF via Web Share API or falls back to PDF download + WhatsApp Web
+  const handleSharePdf = async () => {
+    if (!bill || !previewData) return;
+    setSharing(true);
+    try {
+      const { blob } = await generateA6ReceiptPdfBlob(previewData);
+      const shareFilename = `Bill_${formatBillNo(bill.bill_no)}.pdf`;
+      const pdfFile = new File([blob], shareFilename, {
+        type: 'application/pdf',
+      });
+
+      const canShareFile =
+        typeof navigator !== 'undefined' &&
+        typeof navigator.share === 'function' &&
+        typeof navigator.canShare === 'function' &&
+        navigator.canShare({ files: [pdfFile] });
+
+      if (canShareFile) {
+        try {
+          await navigator.share({
+            title: `Royal Dry Cleaners — Bill #${formatBillNo(bill.bill_no)}`,
+            text: `Bill #${formatBillNo(bill.bill_no)} for ${
+              bill.customer_name
+            } • Net ₹${formatMoney(bill.net_amount)}`,
+            files: [pdfFile],
+          });
+          return;
+        } catch (err) {
+          if (err instanceof Error && err.name === 'AbortError') {
+            return;
           }
-          body {
-            background: #ffffff !important;
-          }
+          // Fall through to download + WhatsApp fallback
         }
-      `}</style>
+      }
+
+      downloadBlob(blob, shareFilename);
+      const waUrl = buildWhatsAppBillUrl({
+        phone: bill.customer_phone,
+        customerName: bill.customer_name,
+        billNo: bill.bill_no,
+        totalPieces: bill.total_qty,
+        netAmount: bill.net_amount,
+        advance: bill.advance,
+        balance: bill.balance,
+        dueDate: bill.due_date,
+        pdfUrl: bill.pdf_url,
+      });
+      window.open(waUrl, '_blank', 'noopener,noreferrer');
+    } finally {
+      setSharing(false);
+    }
+  };
+
+  return (
+    <div className="mx-auto max-w-6xl p-4 print:m-0 print:max-w-none print:p-0 sm:p-6">
 
       {/* Top-Right Confirmation Toast */}
       {toastMessage && (
@@ -185,14 +236,14 @@ export const PrintPreviewPage: React.FC<PrintPreviewPageProps> = ({
 
       {/* Top Control Bar (hidden when printing) */}
       <div className="mb-5 rounded-xl border border-slate-200 bg-white p-4 shadow-sm print:hidden">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
           {/* Bill No Search + View */}
           <form
             onSubmit={handleViewSubmit}
             className="flex flex-wrap items-center gap-2"
           >
             <label className="text-xs font-bold text-slate-700">Bill No</label>
-            <div className="relative w-36">
+            <div className="relative w-32">
               <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 font-mono text-xs font-bold text-slate-400">
                 #
               </span>
@@ -213,14 +264,14 @@ export const PrintPreviewPage: React.FC<PrintPreviewPageProps> = ({
             <button
               type="submit"
               disabled={loading}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3.5 text-xs font-bold text-slate-800 hover:bg-slate-100 disabled:opacity-50"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-bold text-slate-800 hover:bg-slate-100 disabled:opacity-50"
             >
               <FileSearch className="h-3.5 w-3.5" />
               {loading ? 'Loading...' : 'View'}
             </button>
 
             {bill && (
-              <div className="ml-2 hidden items-center gap-2 text-xs text-slate-600 sm:flex">
+              <div className="ml-1 hidden items-center gap-2 text-xs text-slate-600 sm:flex">
                 <span className="font-bold uppercase text-slate-900">
                   {bill.customer_name}
                 </span>
@@ -236,17 +287,33 @@ export const PrintPreviewPage: React.FC<PrintPreviewPageProps> = ({
             )}
           </form>
 
-          {/* Action Buttons */}
+          {/* Action Buttons + Segmented Print Mode Toggle */}
           <div className="flex flex-wrap items-center gap-2">
-            <label className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-700 select-none hover:bg-slate-100">
-              <input
-                type="checkbox"
-                checked={showTerms}
-                onChange={(e) => setShowTerms(e.target.checked)}
-                className="h-3.5 w-3.5 accent-[#16A34A]"
-              />
-              Terms
-            </label>
+            {/* Segmented Toggle: Front Only (Default) | Front + Back */}
+            <div className="inline-flex h-9 items-center rounded-lg border border-slate-200 bg-slate-100 p-0.5">
+              <button
+                type="button"
+                onClick={() => setPrintMode('front')}
+                className={`h-8 rounded-md px-2.5 text-xs font-bold transition ${
+                  printMode === 'front'
+                    ? 'bg-white text-[#15803D] shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Front Only (Default)
+              </button>
+              <button
+                type="button"
+                onClick={() => setPrintMode('both')}
+                className={`h-8 rounded-md px-2.5 text-xs font-bold transition ${
+                  printMode === 'both'
+                    ? 'bg-white text-[#15803D] shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Front + Back
+              </button>
+            </div>
 
             {bill && onEditBill && (
               <button
@@ -263,10 +330,22 @@ export const PrintPreviewPage: React.FC<PrintPreviewPageProps> = ({
               type="button"
               disabled={!previewData || downloading}
               onClick={handleDownloadPdf}
+              title="Downloads complete 2-page A6 PDF (Front + Back)"
               className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-bold text-slate-800 hover:bg-slate-50 disabled:opacity-50"
             >
               <FileDown className="h-3.5 w-3.5" />
               {downloading ? 'Generating...' : 'Download PDF'}
+            </button>
+
+            <button
+              type="button"
+              disabled={!previewData || sharing}
+              onClick={handleSharePdf}
+              title="Shares complete 2-page A6 PDF (Front + Back)"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-emerald-300 bg-[#ECFDF5] px-3 text-xs font-bold text-[#15803D] hover:bg-emerald-100 disabled:opacity-50"
+            >
+              <Share2 className="h-3.5 w-3.5" />
+              {sharing ? 'Preparing...' : 'Share PDF'}
             </button>
 
             <button
@@ -283,7 +362,7 @@ export const PrintPreviewPage: React.FC<PrintPreviewPageProps> = ({
               <button
                 type="button"
                 onClick={onNewBill}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-emerald-300 bg-[#ECFDF5] px-3 text-xs font-bold text-[#15803D] hover:bg-emerald-100"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-bold text-slate-800 hover:bg-slate-100"
               >
                 <Plus className="h-3.5 w-3.5" />
                 New Bill (F2)
@@ -318,21 +397,25 @@ export const PrintPreviewPage: React.FC<PrintPreviewPageProps> = ({
       ) : (
         <div className="rounded-xl border border-slate-200 bg-[#F1F5F9] p-5 print:border-none print:bg-white print:p-0">
           <div className="flex flex-wrap items-start justify-center gap-6 print:block">
-            <div className="flex flex-col items-center print:block">
+            <div
+              className={`rdc-print-sheet flex flex-col items-center ${
+                printMode === 'both' ? 'rdc-print-sheet--break' : ''
+              }`}
+            >
               <span className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500 print:hidden">
                 Page 1 — Front Receipt (105mm × 148mm)
               </span>
-              <div className="bg-white shadow-sm ring-1 ring-slate-300 print:shadow-none print:ring-0">
+              <div className="rdc-print-box bg-white shadow-sm ring-1 ring-slate-300 print:shadow-none print:ring-0">
                 <ReceiptFrontCard data={previewData} />
               </div>
             </div>
 
-            {showTerms && (
-              <div className="flex flex-col items-center print:mt-4 print:break-before-page print:block">
+            {printMode === 'both' && (
+              <div className="rdc-print-sheet flex flex-col items-center">
                 <span className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500 print:hidden">
                   Page 2 — Back Conditions (105mm × 148mm)
                 </span>
-                <div className="bg-white shadow-sm ring-1 ring-slate-300 print:shadow-none print:ring-0">
+                <div className="rdc-print-box bg-white shadow-sm ring-1 ring-slate-300 print:shadow-none print:ring-0">
                   <ReceiptBackCard />
                 </div>
               </div>

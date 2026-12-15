@@ -37,3 +37,58 @@
   border-color: #059669;
   box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.15);
 }
+
+/* Canon LBP2900 A4 Portrait (210mm x 297mm) Top-Left A6 Receipt Print Rules */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 0;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 210mm;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .rdc-print-sheet {
+    position: relative;
+    width: 210mm;
+    height: 297mm;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: hidden;
+    background: #ffffff !important;
+  }
+
+  .rdc-print-sheet--break {
+    page-break-after: always;
+    break-after: page;
+  }
+
+  .rdc-print-box {
+    position: absolute;
+    top: 6mm;
+    left: 6mm;
+    width: 105mm;
+    height: 148mm;
+    box-sizing: border-box;
+    box-shadow: none !important;
+  }
+
+  .rdc-receipt-card {
+    width: 105mm !important;
+    height: 148mm !important;
+    color: #000000 !important;
+    background: #ffffff !important;
+  }
+
+  .rdc-receipt-card * {
+    color: #000000 !important;
+    border-color: #000000 !important;
+  }
+}

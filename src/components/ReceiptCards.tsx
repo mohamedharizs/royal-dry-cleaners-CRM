@@ -54,7 +54,7 @@ export const ReceiptFrontCard: React.FC<{ data: ReceiptPreviewData }> = ({
   const emptyRowsCount = Math.max(0, minRows - displayItems.length);
 
   return (
-    <div style={baseCardStyle}>
+    <div className="rdc-receipt-card" style={baseCardStyle}>
       {/* Outer double border box */}
       <div
         style={{
@@ -647,7 +647,7 @@ export const ReceiptFrontCard: React.FC<{ data: ReceiptPreviewData }> = ({
 
 export const ReceiptBackCard: React.FC = () => {
   return (
-    <div style={baseCardStyle}>
+    <div className="rdc-receipt-card" style={baseCardStyle}>
       <div
         style={{
           border: '2px solid #0f172a',
