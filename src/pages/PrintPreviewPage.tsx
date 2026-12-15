@@ -405,7 +405,10 @@ export const PrintPreviewPage: React.FC<PrintPreviewPageProps> = ({
               <span className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500 print:hidden">
                 Page 1 — Front Receipt (105mm × 148mm)
               </span>
-              <div className="rdc-print-box bg-white shadow-sm ring-1 ring-slate-300 print:shadow-none print:ring-0">
+              <div
+                id="printable-receipt-area"
+                className="bg-white shadow-sm ring-1 ring-slate-300 print:shadow-none print:ring-0"
+              >
                 <ReceiptFrontCard data={previewData} />
               </div>
             </div>
