@@ -38,10 +38,10 @@
   box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.15);
 }
 
-/* Canon LBP2900 Pre-Cut A6 / A66 [Custom] (105mm x 148mm) Print Rules */
+/* Canon LBP2900 Center-Fed A66 (105mm x 148mm) on A4 Roller Path */
 @media print {
   @page {
-    size: 105mm 148mm;
+    size: A4 portrait;
     margin: 0;
   }
 
@@ -49,10 +49,8 @@
   body {
     margin: 0 !important;
     padding: 0 !important;
-    width: 105mm !important;
-    min-width: 105mm !important;
-    max-width: 105mm !important;
-    height: 148mm !important;
+    width: 210mm !important;
+    height: 297mm !important;
     background: #ffffff !important;
     overflow: hidden !important;
     -webkit-print-color-adjust: exact;
@@ -70,14 +68,14 @@
 
   #printable-receipt-area {
     position: fixed !important;
-    top: 2mm !important;
-    left: 2mm !important;
-    width: 101mm !important;
-    min-width: 101mm !important;
-    max-width: 101mm !important;
+    top: 4mm !important;
+    left: 52.5mm !important;
+    width: 105mm !important;
+    min-width: 105mm !important;
+    max-width: 105mm !important;
     height: 144mm !important;
     margin: 0 !important;
-    padding: 0 !important;
+    padding: 3mm !important;
     transform: none !important;
     zoom: 1 !important;
     box-shadow: none !important;
