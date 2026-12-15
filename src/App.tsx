@@ -245,14 +245,14 @@ export function App() {
   return (
     <div className="min-h-screen bg-[#F8FAFC] text-slate-900">
       {/* Slim Left Vertical Sidebar (Desktop) */}
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[80px] flex-col border-r border-slate-200 bg-white print:hidden md:flex">
-        {/* Top-left square brand header */}
-        <div className="flex h-14 w-full shrink-0 items-center justify-center border-b border-slate-200 px-2">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-600/10 p-1.5">
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[84px] flex-col border-r border-slate-200 bg-white print:hidden md:flex">
+        {/* Top-left brand header */}
+        <div className="flex h-14 w-full shrink-0 items-center justify-center border-b border-slate-200 bg-white px-2">
+          <div className="flex items-center justify-center rounded-xl border border-slate-200/90 bg-white px-2.5 py-1.5 shadow-xs">
             <img
               src="/logo.png"
               alt="Royal Dry Cleaners"
-              className="h-full w-full object-contain"
+              className="h-8 w-auto max-w-[64px] object-contain mix-blend-multiply"
             />
           </div>
         </div>
@@ -295,25 +295,24 @@ export function App() {
         </nav>
       </aside>
 
-      {/* Main Content Shell (offset by 80px sidebar on md+) */}
-      <div className="flex min-h-screen flex-col pb-16 print:pb-0 print:pl-0 md:pl-[80px] md:pb-0">
+      {/* Main Content Shell (offset by 84px sidebar on md+) */}
+      <div className="flex min-h-screen flex-col pb-16 print:pb-0 print:pl-0 md:pl-[84px] md:pb-0">
         {/* Minimal 56px Top Header Bar */}
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-slate-200 bg-white/95 px-4 backdrop-blur print:hidden sm:px-6">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-600/10 p-1 md:hidden">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 print:hidden sm:px-6 md:pl-5">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex shrink-0 items-center justify-center rounded-xl border border-slate-200/90 bg-white px-2 py-1 shadow-xs md:hidden">
               <img
                 src="/logo.png"
                 alt="RDC"
-                className="h-full w-full object-contain"
+                className="h-7 w-auto max-w-[56px] object-contain mix-blend-multiply"
               />
             </div>
-            <div className="hidden h-5 w-px bg-slate-200 md:block" />
-            <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-              <h1 className="text-base font-semibold tracking-tight text-slate-900">
+            <div className="flex min-w-0 items-baseline gap-x-2.5">
+              <h1 className="truncate text-base font-semibold tracking-tight text-slate-900">
                 {activeNav.title}
               </h1>
-              <span className="hidden text-[11px] font-medium uppercase tracking-wider text-slate-400 sm:inline">
-                ROYAL DRY CLEANERS • AVADI
+              <span className="hidden truncate text-[11px] font-medium uppercase tracking-wider text-slate-400 sm:inline">
+                ROYAL DRY CLEANERS
               </span>
             </div>
           </div>

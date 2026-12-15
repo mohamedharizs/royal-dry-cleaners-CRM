@@ -38,7 +38,7 @@
   box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.15);
 }
 
-/* Canon LBP2900 A4 Portrait (210mm x 297mm) Top-Left A6 Receipt Print Rules */
+/* Canon LBP2900 A4 Portrait (210mm x 297mm) Safe Printable Area Rules */
 @media print {
   @page {
     size: A4 portrait;
@@ -50,18 +50,27 @@
     background: #ffffff !important;
     margin: 0 !important;
     padding: 0 !important;
-    width: 210mm;
+    width: 210mm !important;
+    height: 297mm !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
 
-  .rdc-print-sheet {
-    position: relative;
-    width: 210mm;
-    height: 297mm;
+  .rdc-print-page-root {
     margin: 0 !important;
     padding: 0 !important;
-    overflow: hidden;
+    width: 210mm !important;
+    max-width: none !important;
+  }
+
+  .rdc-print-sheet {
+    display: block !important;
+    position: relative !important;
+    width: 210mm !important;
+    height: 297mm !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
     background: #ffffff !important;
   }
 
@@ -71,20 +80,27 @@
   }
 
   .rdc-print-box {
-    position: absolute;
-    top: 6mm;
-    left: 6mm;
-    width: 105mm;
-    height: 148mm;
-    box-sizing: border-box;
+    position: absolute !important;
+    top: 8mm !important;
+    left: 10mm !important;
+    width: 96mm !important;
+    height: 140mm !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    box-sizing: border-box !important;
+    overflow: hidden !important;
     box-shadow: none !important;
+    transform: none !important;
   }
 
   .rdc-receipt-card {
-    width: 105mm !important;
-    height: 148mm !important;
+    width: 96mm !important;
+    height: 140mm !important;
+    padding: 2mm !important;
+    box-sizing: border-box !important;
     color: #000000 !important;
     background: #ffffff !important;
+    overflow: hidden !important;
   }
 
   .rdc-receipt-card * {

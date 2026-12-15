@@ -214,7 +214,7 @@ export const PrintPreviewPage: React.FC<PrintPreviewPageProps> = ({
   };
 
   return (
-    <div className="mx-auto max-w-6xl p-4 print:m-0 print:max-w-none print:p-0 sm:p-6">
+    <div className="rdc-print-page-root mx-auto max-w-6xl p-4 print:m-0 print:max-w-none print:p-0 sm:p-6">
 
       {/* Top-Right Confirmation Toast */}
       {toastMessage && (
@@ -395,8 +395,8 @@ export const PrintPreviewPage: React.FC<PrintPreviewPageProps> = ({
           </p>
         </div>
       ) : (
-        <div className="rounded-xl border border-slate-200 bg-[#F1F5F9] p-5 print:border-none print:bg-white print:p-0">
-          <div className="flex flex-wrap items-start justify-center gap-6 print:block">
+        <div className="rounded-xl border border-slate-200 bg-[#F1F5F9] p-5 print:m-0 print:border-none print:bg-white print:p-0">
+          <div className="flex flex-wrap items-start justify-center gap-6 print:m-0 print:block print:p-0">
             <div
               className={`rdc-print-sheet flex flex-col items-center ${
                 printMode === 'both' ? 'rdc-print-sheet--break' : ''
