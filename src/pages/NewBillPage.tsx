@@ -13,11 +13,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { ClothNameInput } from '../components/ClothNameInput';
-import {
-  ReceiptBackCard,
-  ReceiptFrontCard,
-  type ReceiptPreviewData,
-} from '../components/ReceiptCards';
+import { type ReceiptPreviewData } from '../components/ReceiptCards';
 import { SERVICE_OPTIONS } from '../constants';
 import {
   fetchAllCustomers,
@@ -69,6 +65,7 @@ interface NewBillPageProps {
   onCancelEdit?: () => void;
   onPreviewBill?: (billNo: number) => void;
   onBillSaved?: () => void;
+  onBillSavedAndRedirect?: (billNo: number, isUpdate: boolean) => void;
 }
 
 export const NewBillPage: React.FC<NewBillPageProps> = ({
@@ -77,6 +74,7 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({
   onCancelEdit,
   onPreviewBill,
   onBillSaved,
+  onBillSavedAndRedirect,
 }) => {
   const isEditMode = Boolean(editBill);
   const today = getTodayISO();
@@ -113,7 +111,6 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({
     whatsappError?: string;
     isUpdate?: boolean;
   } | null>(null);
-  const [showMobilePreview, setShowMobilePreview] = useState<boolean>(false);
 
   // Refs for keyboard-first Enter navigation
   const phoneRef = useRef<HTMLInputElement>(null);
@@ -452,6 +449,7 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({
         netAmount: totals.netAmount,
         advance: totals.advance,
         balance: totals.balance,
+        paymentMode,
       };
 
       const { bill, mode } =
@@ -541,6 +539,7 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({
       setBillNo(isEditMode ? bill.bill_no : bill.bill_no + 1);
       loadCustomersList();
       onBillSaved?.();
+      onBillSavedAndRedirect?.(bill.bill_no, isEditMode);
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : 'Failed to save bill and generate PDF.'
@@ -628,7 +627,7 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({
   };
 
   return (
-    <div className="mx-auto max-w-[1600px] p-4 sm:p-6">
+    <div className="mx-auto max-w-5xl p-4 sm:p-6">
       {/* Edit Mode Banner */}
       {isEditMode && editBill && (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-amber-950">
@@ -724,12 +723,10 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-        {/* LEFT COLUMN: FLAT SAAS WORKSPACE FORM */}
-        <form
-          onSubmit={handleSaveAndPdf}
-          className="overflow-hidden rounded-lg border border-slate-200 bg-white xl:col-span-7"
-        >
+      <form
+        onSubmit={handleSaveAndPdf}
+        className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm"
+      >
           {/* SECTION 1: PLACE NEW ORDER (Customer & Booking) */}
           <div className="p-5">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
@@ -1415,55 +1412,6 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({
             </div>
           </div>
         </form>
-
-        {/* RIGHT COLUMN: STICKY 2-PAGE A6 RECEIPT LIVE PREVIEW */}
-        <div className="xl:col-span-5">
-          <div className="sticky top-20 rounded-lg border border-slate-200 bg-[#F1F5F9] p-4">
-            <div className="mb-3 flex items-center justify-between border-b border-slate-200 pb-2.5">
-              <div>
-                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">
-                  Live A6 Receipt Preview (105mm × 148mm)
-                </h3>
-                <p className="text-[11px] text-slate-500">
-                  Front &amp; Back update automatically as you type
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowMobilePreview((v) => !v)}
-                className="inline-flex items-center gap-1.5 rounded-[6px] border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 xl:hidden"
-              >
-                <Eye className="h-3.5 w-3.5" />
-                {showMobilePreview ? 'Hide Preview' : 'Show Preview'}
-              </button>
-            </div>
-
-            <div
-              className={`${
-                showMobilePreview ? 'flex' : 'hidden xl:flex'
-              } flex-wrap items-start justify-center gap-4 overflow-x-auto py-1`}
-            >
-              <div className="flex flex-col items-center">
-                <span className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                  Page 1 — Front Receipt
-                </span>
-                <div className="bg-white shadow-sm ring-1 ring-slate-300">
-                  <ReceiptFrontCard data={previewData} />
-                </div>
-              </div>
-
-              <div className="flex flex-col items-center">
-                <span className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                  Page 2 — Back Conditions
-                </span>
-                <div className="bg-white shadow-sm ring-1 ring-slate-300">
-                  <ReceiptBackCard />
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
     </div>
   );
 };

@@ -2,6 +2,8 @@ export type ServiceCode = 'DC' | 'WSG' | 'DRN' | 'IRN' | 'DYE' | 'RP' | 'STRC';
 
 export type OrderStatus = 'Received' | 'Processing' | 'Ready' | 'Delivered';
 
+export type PaymentMode = 'Cash' | 'UPI' | 'Card';
+
 export interface BillItem {
   id: string;
   serviceCode: ServiceCode;
@@ -34,6 +36,7 @@ export interface Bill {
   advance: number;
   balance: number;
   status: OrderStatus;
+  payment_mode?: PaymentMode;
   pdf_url?: string | null;
   whatsapp_sent?: boolean;
   created_at: string;

@@ -3,8 +3,10 @@ import {
   Cloud,
   Database,
   HardDrive,
+  Info,
   LayoutDashboard,
   Phone,
+  Printer,
   Receipt,
   RefreshCw,
   Users,
@@ -23,8 +25,14 @@ import { NewBillPage } from './pages/NewBillPage';
 import { PrintPreviewPage } from './pages/PrintPreviewPage';
 import { SettingsPage } from './pages/SettingsPage';
 import type { Bill } from './types';
+import { formatBillNo } from './utils/format';
 
-type NavTab = 'new-bill' | 'customers' | 'dashboard' | 'settings';
+type NavTab =
+  | 'new-bill'
+  | 'print-preview'
+  | 'customers'
+  | 'dashboard'
+  | 'settings';
 
 const NAV_ITEMS: {
   id: NavTab;
@@ -35,13 +43,19 @@ const NAV_ITEMS: {
   {
     id: 'new-bill',
     label: 'New Bill',
-    title: 'Place New Order / Bill',
+    title: 'New Bill',
     icon: Receipt,
+  },
+  {
+    id: 'print-preview',
+    label: 'Print',
+    title: 'Print Preview',
+    icon: Printer,
   },
   {
     id: 'customers',
     label: 'Customers',
-    title: 'Customers & Past Bills',
+    title: 'Customers & Bills',
     icon: Users,
   },
   {
@@ -67,7 +81,8 @@ export function App() {
     name: string;
   } | null>(null);
   const [previewBillNo, setPreviewBillNo] = useState<number | null>(null);
-  const [previewReturnTab, setPreviewReturnTab] = useState<NavTab>('customers');
+  const [printToast, setPrintToast] = useState<string | null>(null);
+  const [showShopInfo, setShowShopInfo] = useState<boolean>(false);
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator === 'undefined' ? true : navigator.onLine
   );
@@ -128,6 +143,34 @@ export function App() {
       window.removeEventListener('offline', handleOffline);
     };
   }, [refreshConnection]);
+
+  // Global F2 (New Bill) & F4 (Print Preview) shortcuts
+  useEffect(() => {
+    const handleGlobalKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'F2') {
+        e.preventDefault();
+        setEditingBill(null);
+        setPrefillCustomer(null);
+        setPreviewBillNo(null);
+        setPrintToast(null);
+        setActiveTab('new-bill');
+      } else if (e.key === 'F4') {
+        e.preventDefault();
+        setPreviewBillNo(null);
+        setPrintToast(null);
+        setActiveTab('print-preview');
+      }
+    };
+    window.addEventListener('keydown', handleGlobalKeyDown);
+    return () => window.removeEventListener('keydown', handleGlobalKeyDown);
+  }, []);
+
+  // Auto-dismiss print confirmation toast
+  useEffect(() => {
+    if (!printToast) return;
+    const timer = setTimeout(() => setPrintToast(null), 4500);
+    return () => clearTimeout(timer);
+  }, [printToast]);
 
   const activeNav = NAV_ITEMS.find((item) => item.id === activeTab) ?? NAV_ITEMS[0];
 
@@ -205,11 +248,13 @@ export function App() {
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-[80px] flex-col border-r border-slate-200 bg-white print:hidden md:flex">
         {/* Top-left square brand header */}
         <div className="flex h-14 w-full shrink-0 items-center justify-center border-b border-slate-200 px-2">
-          <img
-            src="/logo.png"
-            alt="Royal Dry Cleaners"
-            className="h-8 w-auto object-contain"
-          />
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-600/10 p-1.5">
+            <img
+              src="/logo.png"
+              alt="Royal Dry Cleaners"
+              className="h-full w-full object-contain"
+            />
+          </div>
         </div>
 
         {/* Stacked Icon + Label Nav Items */}
@@ -222,10 +267,13 @@ export function App() {
                 key={item.id}
                 type="button"
                 onClick={() => {
-                  setPreviewBillNo(null);
                   if (item.id === 'new-bill') {
                     setEditingBill(null);
                     setPrefillCustomer(null);
+                  }
+                  if (item.id === 'print-preview') {
+                    setPreviewBillNo(null);
+                    setPrintToast(null);
                   }
                   setActiveTab(item.id);
                 }}
@@ -250,30 +298,54 @@ export function App() {
       {/* Main Content Shell (offset by 80px sidebar on md+) */}
       <div className="flex min-h-screen flex-col pb-16 print:pb-0 print:pl-0 md:pl-[80px] md:pb-0">
         {/* Minimal 56px Top Header Bar */}
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-slate-200 bg-white px-4 print:hidden sm:px-6">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-slate-200 bg-white/95 px-4 backdrop-blur print:hidden sm:px-6">
           <div className="flex items-center gap-3">
-            <img
-              src="/logo.png"
-              alt="RDC"
-              className="h-7 w-auto object-contain md:hidden"
-            />
-            <div>
-              <h1 className="text-sm font-bold tracking-tight text-slate-900 sm:text-base">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-600/10 p-1 md:hidden">
+              <img
+                src="/logo.png"
+                alt="RDC"
+                className="h-full w-full object-contain"
+              />
+            </div>
+            <div className="hidden h-5 w-px bg-slate-200 md:block" />
+            <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+              <h1 className="text-base font-semibold tracking-tight text-slate-900">
                 {activeNav.title}
               </h1>
-              <p className="hidden text-[11px] font-medium text-slate-500 sm:block">
-                {BUSINESS_INFO.name} • {BUSINESS_INFO.tagline}
-              </p>
+              <span className="hidden text-[11px] font-medium uppercase tracking-wider text-slate-400 sm:inline">
+                ROYAL DRY CLEANERS • AVADI
+              </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
-            <span className="hidden items-center gap-1.5 text-xs font-medium text-slate-500 lg:inline-flex">
-              <Phone className="h-3.5 w-3.5 text-[#16A34A]" />
-              {BUSINESS_INFO.phones[0]} / {BUSINESS_INFO.phones[1]}
-              <span className="mx-1 text-slate-300">|</span>
-              {BUSINESS_INFO.workingHours}
-            </span>
+          <div className="flex items-center gap-2.5">
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setShowShopInfo((v) => !v)}
+                onBlur={() => setTimeout(() => setShowShopInfo(false), 150)}
+                title={`${BUSINESS_INFO.phones[0]} / ${BUSINESS_INFO.phones[1]} • ${BUSINESS_INFO.workingHours}`}
+                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
+              >
+                <Info className="h-3.5 w-3.5 text-[#16A34A]" />
+                <span className="hidden sm:inline">Shop Info</span>
+              </button>
+
+              {showShopInfo && (
+                <div className="absolute right-0 top-full z-40 mt-2 w-64 rounded-xl border border-slate-200 bg-white p-3 text-xs shadow-lg">
+                  <p className="font-semibold text-slate-900">
+                    {BUSINESS_INFO.name}
+                  </p>
+                  <p className="mt-1 flex items-center gap-1.5 font-mono text-slate-600">
+                    <Phone className="h-3.5 w-3.5 text-[#16A34A]" />
+                    {BUSINESS_INFO.phones[0]} / {BUSINESS_INFO.phones[1]}
+                  </p>
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    Hours: {BUSINESS_INFO.workingHours}
+                  </p>
+                </div>
+              )}
+            </div>
 
             {renderStatusBadge()}
           </div>
@@ -281,80 +353,94 @@ export function App() {
 
         {/* Active Page View */}
         <main className="flex-1">
-          {previewBillNo !== null ? (
+          {activeTab === 'new-bill' && (
+            <NewBillPage
+              editBill={editingBill}
+              prefillCustomer={prefillCustomer}
+              onCancelEdit={() => {
+                setEditingBill(null);
+                setActiveTab('customers');
+              }}
+              onPreviewBill={(billNo) => {
+                setPreviewBillNo(billNo);
+                setPrintToast(null);
+                setActiveTab('print-preview');
+              }}
+              onBillSaved={() => {
+                setPendingCount(getPendingSyncCount());
+                setCrmRefreshTrigger((n) => n + 1);
+              }}
+              onBillSavedAndRedirect={(billNo, isUpdate) => {
+                setEditingBill(null);
+                setPrefillCustomer(null);
+                setPreviewBillNo(billNo);
+                setPrintToast(
+                  `Bill #${formatBillNo(billNo)} ${
+                    isUpdate ? 'updated' : 'saved'
+                  } • Ready to print`
+                );
+                setActiveTab('print-preview');
+              }}
+            />
+          )}
+          {activeTab === 'print-preview' && (
             <PrintPreviewPage
-              billNo={previewBillNo}
-              onBack={() => {
+              initialBillNo={previewBillNo}
+              toastMessage={printToast}
+              onDismissToast={() => setPrintToast(null)}
+              onNewBill={() => {
+                setEditingBill(null);
+                setPrefillCustomer(null);
                 setPreviewBillNo(null);
-                setActiveTab(previewReturnTab);
+                setPrintToast(null);
+                setActiveTab('new-bill');
               }}
               onEditBill={(bill) => {
-                setPreviewBillNo(null);
                 setPrefillCustomer(null);
                 setEditingBill(bill);
                 setActiveTab('new-bill');
               }}
             />
-          ) : (
-            <>
-              {activeTab === 'new-bill' && (
-                <NewBillPage
-                  editBill={editingBill}
-                  prefillCustomer={prefillCustomer}
-                  onCancelEdit={() => {
-                    setEditingBill(null);
-                    setActiveTab('customers');
-                  }}
-                  onPreviewBill={(billNo) => {
-                    setPreviewReturnTab('new-bill');
-                    setPreviewBillNo(billNo);
-                  }}
-                  onBillSaved={() => {
-                    setPendingCount(getPendingSyncCount());
-                    setCrmRefreshTrigger((n) => n + 1);
-                  }}
-                />
-              )}
-              {activeTab === 'customers' && (
-                <CustomersPage
-                  refreshTrigger={crmRefreshTrigger}
-                  onNewBillForCustomer={(customer) => {
-                    setEditingBill(null);
-                    setPrefillCustomer({
-                      phone: customer.phone,
-                      name: customer.name,
-                    });
-                    setActiveTab('new-bill');
-                  }}
-                  onEditBill={(bill) => {
-                    setPrefillCustomer(null);
-                    setEditingBill(bill);
-                    setActiveTab('new-bill');
-                  }}
-                  onPreviewBill={(billNo) => {
-                    setPreviewReturnTab('customers');
-                    setPreviewBillNo(billNo);
-                  }}
-                  onBillUpdated={() => {
-                    setPendingCount(getPendingSyncCount());
-                    setCrmRefreshTrigger((n) => n + 1);
-                  }}
-                />
-              )}
-              {activeTab === 'dashboard' && <DashboardPage />}
-              {activeTab === 'settings' && (
-                <SettingsPage
-                  status={connStatus}
-                  onRefreshStatus={refreshConnection}
-                />
-              )}
-            </>
+          )}
+          {activeTab === 'customers' && (
+            <CustomersPage
+              refreshTrigger={crmRefreshTrigger}
+              onNewBillForCustomer={(customer) => {
+                setEditingBill(null);
+                setPrefillCustomer({
+                  phone: customer.phone,
+                  name: customer.name,
+                });
+                setActiveTab('new-bill');
+              }}
+              onEditBill={(bill) => {
+                setPrefillCustomer(null);
+                setEditingBill(bill);
+                setActiveTab('new-bill');
+              }}
+              onPreviewBill={(billNo) => {
+                setPreviewBillNo(billNo);
+                setPrintToast(null);
+                setActiveTab('print-preview');
+              }}
+              onBillUpdated={() => {
+                setPendingCount(getPendingSyncCount());
+                setCrmRefreshTrigger((n) => n + 1);
+              }}
+            />
+          )}
+          {activeTab === 'dashboard' && <DashboardPage />}
+          {activeTab === 'settings' && (
+            <SettingsPage
+              status={connStatus}
+              onRefreshStatus={refreshConnection}
+            />
           )}
         </main>
       </div>
 
       {/* Mobile Bottom Navigation */}
-      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-slate-200 bg-white print:hidden md:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-slate-200 bg-white print:hidden md:hidden">
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.id;

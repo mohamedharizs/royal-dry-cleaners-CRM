@@ -6,6 +6,7 @@ import type {
   Customer,
   CustomerLookupResult,
   OrderStatus,
+  PaymentMode,
 } from '../types';
 import { formatBillNo, formatDateDDMMYYYY, formatMoney } from '../utils/format';
 import { generateA6ReceiptPdfBlob } from '../utils/pdfExport';
@@ -14,6 +15,27 @@ import { getSupabaseClient, getSupabaseCredentials } from './supabase';
 const LS_CUSTOMERS_KEY = 'rdc_demo_customers';
 const LS_BILLS_KEY = 'rdc_demo_bills';
 const LS_PENDING_SYNC_KEY = 'rdc_pending_sync_queue';
+const LS_PAYMENT_MODES_KEY = 'rdc_payment_modes';
+
+function readPaymentModesMap(): Record<string, PaymentMode> {
+  try {
+    const raw = window.localStorage.getItem(LS_PAYMENT_MODES_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, PaymentMode>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveBillPaymentMode(billNo: number, mode?: PaymentMode): void {
+  if (!mode) return;
+  try {
+    const map = readPaymentModesMap();
+    map[String(billNo)] = mode;
+    window.localStorage.setItem(LS_PAYMENT_MODES_KEY, JSON.stringify(map));
+  } catch {
+    // ignore storage errors
+  }
+}
 
 export interface ConnectionStatus {
   mode: 'supabase' | 'demo';
@@ -36,6 +58,7 @@ export interface SaveBillInput {
   netAmount: number;
   advance: number;
   balance: number;
+  paymentMode?: PaymentMode;
 }
 
 export interface PendingSyncItem {
@@ -107,8 +130,11 @@ function generateUuid(): string {
 }
 
 function normalizeBillRow(row: Record<string, unknown>): Bill {
+  const billNo = Number(row.bill_no);
+  const paymentModes = readPaymentModesMap();
+  const rowMode = row.payment_mode as PaymentMode | undefined;
   return {
-    bill_no: Number(row.bill_no),
+    bill_no: billNo,
     customer_id: String(row.customer_id || ''),
     customer_name: String(row.customer_name || ''),
     customer_phone: String(row.customer_phone || ''),
@@ -123,6 +149,7 @@ function normalizeBillRow(row: Record<string, unknown>): Bill {
     advance: Number(row.advance || 0),
     balance: Number(row.balance || 0),
     status: (row.status as OrderStatus) || 'Received',
+    payment_mode: rowMode || paymentModes[String(billNo)] || 'Cash',
     pdf_url: row.pdf_url ? String(row.pdf_url) : null,
     whatsapp_sent: Boolean(row.whatsapp_sent),
     created_at: String(row.created_at || ''),
@@ -448,6 +475,7 @@ function saveBillLocally(
     advance: input.advance,
     balance: input.balance,
     status: 'Received',
+    payment_mode: input.paymentMode || 'Cash',
     pdf_url: null,
     whatsapp_sent: false,
     created_at: new Date().toISOString(),
@@ -455,6 +483,7 @@ function saveBillLocally(
 
   bills.unshift(newBill);
   writeLocalBills(bills);
+  saveBillPaymentMode(newBill.bill_no, newBill.payment_mode);
 
   if (queueForSync) {
     const queue = readPendingSyncQueue();
@@ -480,6 +509,8 @@ export async function saveBill(input: SaveBillInput): Promise<{
   if (client && isBrowserOnline()) {
     try {
       const bill = await saveBillToSupabase(client, input);
+      saveBillPaymentMode(bill.bill_no, input.paymentMode);
+      bill.payment_mode = input.paymentMode || bill.payment_mode || 'Cash';
       // Update local cache with newly saved customer & bill
       const cachedBills = readLocalBills();
       writeLocalBills([
@@ -611,6 +642,7 @@ function updateBillLocally(
     advance: input.advance,
     balance: input.balance,
     status: existing?.status || 'Received',
+    payment_mode: input.paymentMode || existing?.payment_mode || 'Cash',
     pdf_url: existing?.pdf_url ?? null,
     whatsapp_sent: existing?.whatsapp_sent ?? false,
     created_at: existing?.created_at || new Date().toISOString(),
@@ -622,6 +654,7 @@ function updateBillLocally(
     bills.unshift(updatedBill);
   }
   writeLocalBills(bills);
+  saveBillPaymentMode(billNo, updatedBill.payment_mode);
 
   if (queueForSync) {
     const queue = readPendingSyncQueue().filter(
@@ -654,6 +687,8 @@ export async function updateBill(
   if (client && isBrowserOnline()) {
     try {
       const bill = await updateBillInSupabase(client, billNo, input);
+      saveBillPaymentMode(bill.bill_no, input.paymentMode);
+      bill.payment_mode = input.paymentMode || bill.payment_mode || 'Cash';
       const cachedBills = readLocalBills();
       writeLocalBills([
         bill,
