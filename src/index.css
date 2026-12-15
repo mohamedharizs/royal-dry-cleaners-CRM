@@ -70,12 +70,12 @@
 
   #printable-receipt-area {
     position: fixed !important;
-    top: 4mm !important;
-    left: 4mm !important;
-    width: 97mm !important;
-    min-width: 97mm !important;
-    max-width: 97mm !important;
-    height: 140mm !important;
+    top: 2mm !important;
+    left: 2mm !important;
+    width: 101mm !important;
+    min-width: 101mm !important;
+    max-width: 101mm !important;
+    height: 144mm !important;
     margin: 0 !important;
     padding: 0 !important;
     transform: none !important;
