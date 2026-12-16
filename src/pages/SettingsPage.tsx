@@ -5,10 +5,14 @@ import {
   Copy,
   Database,
   HardDrive,
+  Moon,
+  Palette,
   RefreshCw,
+  Sun,
   Trash2,
 } from 'lucide-react';
 import { SUPABASE_SETUP_SQL } from '../constants';
+import { useTheme } from '../context/ThemeContext';
 import { clearDemoData, type ConnectionStatus } from '../lib/dataService';
 import {
   getSupabaseCredentials,
@@ -24,6 +28,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   status,
   onRefreshStatus,
 }) => {
+  const { theme, setTheme } = useTheme();
   const creds = getSupabaseCredentials();
   const [urlInput, setUrlInput] = useState(
     creds.source === 'localStorage' ? creds.url : ''
@@ -71,8 +76,96 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
   return (
     <div className="mx-auto max-w-4xl space-y-5 px-3 py-5 sm:px-6">
+      {/* Appearance / Theme Card */}
+      <div className="bento-card p-5">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-500/15 text-blue-500 dark:bg-blue-500/20 dark:text-sky-300">
+              <Palette className="h-5 w-5" />
+            </div>
+            <div>
+              <h2 className="text-base font-bold text-slate-900 dark:text-[#F9FAFB]">
+                Appearance / Theme
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500 dark:text-[#9CA3AF]">
+                Switch between Obsidian Dark Mode and Crisp Light Mode. Print receipts always stay pure white &amp; black.
+              </p>
+            </div>
+          </div>
+
+          <div className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-white/10 dark:bg-[#0D0E11]">
+            <button
+              type="button"
+              onClick={() => setTheme('dark')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold transition ${
+                theme === 'dark'
+                  ? 'bg-[#17181C] text-white shadow-sm ring-1 ring-white/10'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-[#9CA3AF] dark:hover:text-white'
+              }`}
+            >
+              <Moon className="h-3.5 w-3.5 text-sky-400" />
+              Dark Mode
+            </button>
+            <button
+              type="button"
+              onClick={() => setTheme('light')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold transition ${
+                theme === 'light'
+                  ? 'bg-white text-slate-900 shadow-sm ring-1 ring-slate-200'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-[#9CA3AF] dark:hover:text-white'
+              }`}
+            >
+              <Sun className="h-3.5 w-3.5 text-amber-500" />
+              Light Mode
+            </button>
+          </div>
+        </div>
+
+        {/* Live Mini Bento Theme Preview */}
+        <div
+          className={`mt-4 grid grid-cols-3 gap-2.5 rounded-xl border p-3 transition ${
+            theme === 'dark'
+              ? 'border-white/10 bg-[#0D0E11]'
+              : 'border-slate-200 bg-[#F4F5F7]'
+          }`}
+        >
+          <div className="rounded-lg bg-white p-2.5 shadow-xs">
+            <span className="block text-[10px] font-semibold text-slate-500">
+              Spotlight KPI
+            </span>
+            <span className="font-mono text-xs font-extrabold text-slate-900">
+              ₹24,580.00
+            </span>
+          </div>
+          <div
+            className={`rounded-lg border p-2.5 ${
+              theme === 'dark'
+                ? 'border-white/10 bg-[#17181C] text-[#F9FAFB]'
+                : 'border-slate-200 bg-white text-slate-900'
+            }`}
+          >
+            <span className="block text-[10px] font-semibold text-[#86EFAC] dark:text-[#86EFAC]">
+              Collected
+            </span>
+            <span className="font-mono text-xs font-extrabold">₹19,200.00</span>
+          </div>
+          <div
+            className={`rounded-lg border p-2.5 ${
+              theme === 'dark'
+                ? 'border-white/10 bg-[#17181C] text-[#F9FAFB]'
+                : 'border-slate-200 bg-white text-slate-900'
+            }`}
+          >
+            <span className="block text-[10px] font-semibold text-amber-500">
+              Pending
+            </span>
+            <span className="font-mono text-xs font-extrabold">₹5,380.00</span>
+          </div>
+        </div>
+      </div>
+
       {/* Connection Status Card */}
-      <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div className="bento-card p-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-3">
             <div
@@ -89,14 +182,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               )}
             </div>
             <div>
-              <h2 className="text-base font-extrabold text-slate-900">
+              <h2 className="text-base font-extrabold text-slate-900 dark:text-[#F9FAFB]">
                 {status.connected
                   ? 'Supabase Live — Cloud Sync Active'
                   : status.mode === 'supabase'
                     ? 'Supabase Keys Found — Database Setup Needed'
                     : 'Running in Demo Mode (localStorage)'}
               </h2>
-              <p className="mt-0.5 text-xs text-slate-600">
+              <p className="mt-0.5 text-xs text-slate-600 dark:text-[#9CA3AF]">
                 {status.connected
                   ? `Active credentials source: ${
                       status.source === 'env'
@@ -121,7 +214,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             type="button"
             onClick={handleTest}
             disabled={testing}
-            className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-800 hover:bg-slate-50 disabled:opacity-50"
+            className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-800 hover:bg-slate-50 disabled:opacity-50 dark:border-white/10 dark:bg-[#0D0E11] dark:text-[#F9FAFB] dark:hover:bg-white/5"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${testing ? 'animate-spin' : ''}`} />
             Test Connection
@@ -130,15 +223,15 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       </div>
 
       {/* Environment Variable Instructions + Quick Browser Override */}
-      <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div className="bento-card p-5">
         <div className="mb-3 flex items-center gap-2">
-          <Database className="h-4 w-4 text-slate-700" />
-          <h3 className="text-sm font-extrabold uppercase tracking-wide text-slate-900">
+          <Database className="h-4 w-4 text-slate-700 dark:text-sky-300" />
+          <h3 className="text-sm font-extrabold uppercase tracking-wide text-slate-900 dark:text-[#F9FAFB]">
             1. Configure Supabase Keys
           </h3>
         </div>
-        <p className="text-xs leading-relaxed text-slate-600">
-          For production deployment, create a <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-slate-900">.env</code> file in the project root with:
+        <p className="text-xs leading-relaxed text-slate-600 dark:text-[#9CA3AF]">
+          For production deployment, create a <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-slate-900 dark:bg-white/10 dark:text-[#F9FAFB]">.env</code> file in the project root with:
         </p>
         <pre className="mt-2 overflow-x-auto rounded-lg bg-slate-900 p-3 font-mono text-xs text-slate-100">
 {`VITE_SUPABASE_URL=https://your-project-id.supabase.co
@@ -188,13 +281,13 @@ VITE_SUPABASE_ANON_KEY=your-anon-public-key`}
       </div>
 
       {/* Copyable SQL Setup Snippet */}
-      <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div className="bento-card p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="text-sm font-extrabold uppercase tracking-wide text-slate-900">
+            <h3 className="text-sm font-extrabold uppercase tracking-wide text-slate-900 dark:text-[#F9FAFB]">
               2. Supabase SQL Schema Setup
             </h3>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-500 dark:text-[#9CA3AF]">
               Run this SQL in your Supabase Dashboard → SQL Editor to create{' '}
               <code>customers</code> and <code>bills</code> (starting at Bill No{' '}
               <code>000001</code>).
@@ -225,13 +318,13 @@ VITE_SUPABASE_ANON_KEY=your-anon-public-key`}
       </div>
 
       {/* Demo Data Management */}
-      <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div className="bento-card p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 className="text-sm font-extrabold uppercase tracking-wide text-slate-900">
+            <h3 className="text-sm font-extrabold uppercase tracking-wide text-slate-900 dark:text-[#F9FAFB]">
               Local Demo Storage
             </h3>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-500 dark:text-[#9CA3AF]">
               Clear all bills and customers stored locally in browser demo mode.
             </p>
           </div>

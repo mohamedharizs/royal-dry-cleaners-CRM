@@ -99,7 +99,7 @@ export const ClothNameInput: React.FC<ClothNameInputProps> = ({
           onKeyDown={handleKeyDown}
           placeholder={placeholder}
           aria-label="Cloth Name"
-          className="pos-input h-10 w-full rounded-[6px] border border-slate-300 bg-white pl-3 pr-12 text-xs font-semibold uppercase text-slate-900 placeholder:font-normal placeholder:normal-case placeholder:text-slate-400"
+          className="pos-input h-10 w-full rounded-lg border border-slate-300 bg-white pl-3 pr-12 text-xs font-semibold uppercase text-slate-900 placeholder:font-normal placeholder:normal-case placeholder:text-slate-400 dark:border-white/10 dark:bg-[#0D0E11] dark:text-[#F9FAFB]"
         />
         {value && (
           <button
@@ -127,7 +127,7 @@ export const ClothNameInput: React.FC<ClothNameInputProps> = ({
       </div>
 
       {open && filtered.length > 0 && (
-        <ul className="absolute z-40 mt-1 max-h-52 w-full overflow-y-auto rounded-[6px] border border-slate-200 bg-white py-1 shadow-lg">
+        <ul className="absolute z-40 mt-1 max-h-52 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-lg dark:border-white/10 dark:bg-[#17181C]">
           {filtered.map((preset, idx) => (
             <li key={preset}>
               <button
@@ -139,7 +139,7 @@ export const ClothNameInput: React.FC<ClothNameInputProps> = ({
                 className={`w-full px-3 py-2 text-left text-xs font-semibold tracking-wide transition-colors ${
                   idx === highlightIndex
                     ? 'bg-[#16A34A] text-white'
-                    : 'text-slate-800 hover:bg-emerald-50'
+                    : 'text-slate-800 hover:bg-emerald-50 dark:text-[#F9FAFB] dark:hover:bg-white/10'
                 }`}
               >
                 {preset}

@@ -1,19 +1,26 @@
-import type { BillItem } from '../types';
+import type { BillItem, OrderStatus } from '../types';
 import { formatBillNo, formatDateDDMMYYYY, formatMoney } from './format';
 
 export function formatWhatsAppPhone(rawPhone: string): string {
   const digits = rawPhone.replace(/\D/g, '');
-  if (!digits) return '';
+  if (!digits || /^0+$/.test(digits)) return '';
+
+  let normalized = '';
   if (digits.length === 10) {
-    return `91${digits}`;
+    normalized = `91${digits}`;
+  } else if (digits.length === 11 && digits.startsWith('0')) {
+    normalized = `91${digits.slice(1)}`;
+  } else if (digits.length === 12 && digits.startsWith('91')) {
+    normalized = digits;
+  } else if (digits.length >= 10) {
+    normalized = digits;
   }
-  if (digits.length === 11 && digits.startsWith('0')) {
-    return `91${digits.slice(1)}`;
+
+  if (!normalized || /^910+$/.test(normalized)) {
+    return '';
   }
-  if (digits.length === 12 && digits.startsWith('91')) {
-    return digits;
-  }
-  return digits.length >= 10 ? digits : '';
+
+  return normalized;
 }
 
 export interface WhatsAppBillMessageParams {
@@ -27,6 +34,7 @@ export interface WhatsAppBillMessageParams {
   netAmount: number;
   advance: number;
   balance: number;
+  deliveryStatus?: OrderStatus;
   pdfUrl?: string | null;
 }
 
@@ -36,8 +44,8 @@ export function buildWhatsAppBillUrl(params: WhatsAppBillMessageParams): string 
 
   const customerLabel = params.customerName.trim().toUpperCase() || 'Customer';
   const dateLine = params.bookingDate
-    ? `Booking Date: ${formatDateDDMMYYYY(params.bookingDate)} | Due Date: ${formatDateDDMMYYYY(params.dueDate)}`
-    : `Due Date: ${formatDateDDMMYYYY(params.dueDate)}`;
+    ? `Booking: ${formatDateDDMMYYYY(params.bookingDate)} | Due: ${formatDateDDMMYYYY(params.dueDate)}`
+    : `Due: ${formatDateDDMMYYYY(params.dueDate)}`;
 
   const lines: string[] = [
     `*ROYAL DRY CLEANERS*`,
@@ -58,14 +66,16 @@ export function buildWhatsAppBillUrl(params: WhatsAppBillMessageParams): string 
   lines.push(``);
   lines.push(`Total Pieces: ${params.totalPieces}`);
   lines.push(
-    `Net Amount: ₹${formatMoney(params.netAmount)} | Advance: ₹${formatMoney(params.advance)} | Balance Due: ₹${formatMoney(params.balance)}`
+    `Net Amount: ₹${formatMoney(params.netAmount)} | Advance: ₹${formatMoney(params.advance)} | Balance: ₹${formatMoney(params.balance)}`
   );
+
+  if (params.deliveryStatus) {
+    lines.push(`Status: ${params.deliveryStatus}`);
+  }
 
   if (params.pdfUrl) {
     lines.push(`Receipt PDF: ${params.pdfUrl}`);
   }
-
-  lines.push(`Thank you for choosing Royal Dry Cleaners!`);
 
   return `https://wa.me/${formattedPhone}?text=${encodeURIComponent(lines.join('\n'))}`;
 }

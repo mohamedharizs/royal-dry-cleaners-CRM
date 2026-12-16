@@ -29,10 +29,14 @@ import { NewBillPage } from './NewBillPage';
 type PageMode = 'search-customer' | 'edit-bill';
 
 const STATUS_BADGE_STYLES: Record<OrderStatus, string> = {
-  Received: 'bg-slate-100 text-slate-800 border-slate-300',
-  Processing: 'bg-blue-50 text-blue-800 border-blue-300',
-  Ready: 'bg-amber-50 text-amber-800 border-amber-300',
-  Delivered: 'bg-emerald-50 text-emerald-800 border-emerald-300',
+  Received:
+    'bg-slate-100 text-slate-800 border-slate-300 dark:bg-white/10 dark:text-slate-200 dark:border-white/15',
+  Processing:
+    'bg-sky-50 text-sky-800 border-sky-300 dark:bg-sky-500/15 dark:text-[#7DD3FC] dark:border-sky-400/25',
+  Ready:
+    'bg-amber-50 text-amber-800 border-amber-300 dark:bg-amber-400/15 dark:text-[#FDE047] dark:border-amber-300/25',
+  Delivered:
+    'bg-emerald-50 text-emerald-800 border-emerald-300 dark:bg-emerald-500/15 dark:text-[#86EFAC] dark:border-emerald-400/25',
 };
 
 interface CustomersPageProps {
@@ -277,17 +281,17 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
         <button
           type="button"
           onClick={() => setMode('search-customer')}
-          className={`flex items-center gap-3.5 rounded-xl border p-4 text-left transition ${
+          className={`flex items-center gap-3.5 rounded-2xl border p-4 text-left transition ${
             mode === 'search-customer'
-              ? 'border-[#16A34A] bg-[#ECFDF5] shadow-sm'
-              : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'
+              ? 'border-[#16A34A] bg-[#ECFDF5] shadow-sm dark:border-emerald-400/40 dark:bg-emerald-500/15'
+              : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50 dark:border-white/[0.07] dark:bg-[#17181C] dark:hover:bg-white/[0.03]'
           }`}
         >
           <div
-            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${
+            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
               mode === 'search-customer'
                 ? 'bg-[#16A34A] text-white'
-                : 'bg-slate-100 text-slate-600'
+                : 'bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-[#9CA3AF]'
             }`}
           >
             <Phone className="h-5 w-5" />
@@ -295,12 +299,14 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
           <div>
             <div
               className={`text-sm font-extrabold ${
-                mode === 'search-customer' ? 'text-[#14532D]' : 'text-slate-900'
+                mode === 'search-customer'
+                  ? 'text-[#14532D] dark:text-[#86EFAC]'
+                  : 'text-slate-900 dark:text-[#F9FAFB]'
               }`}
             >
               Option 1: Search Customer by Name or Mobile
             </div>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-500 dark:text-[#9CA3AF]">
               Filter by customer name or mobile number to view summary &amp; bills
             </p>
           </div>
@@ -309,17 +315,17 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
         <button
           type="button"
           onClick={() => setMode('edit-bill')}
-          className={`flex items-center gap-3.5 rounded-xl border p-4 text-left transition ${
+          className={`flex items-center gap-3.5 rounded-2xl border p-4 text-left transition ${
             mode === 'edit-bill'
-              ? 'border-[#16A34A] bg-[#ECFDF5] shadow-sm'
-              : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'
+              ? 'border-[#16A34A] bg-[#ECFDF5] shadow-sm dark:border-emerald-400/40 dark:bg-emerald-500/15'
+              : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50 dark:border-white/[0.07] dark:bg-[#17181C] dark:hover:bg-white/[0.03]'
           }`}
         >
           <div
-            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${
+            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
               mode === 'edit-bill'
                 ? 'bg-[#16A34A] text-white'
-                : 'bg-slate-100 text-slate-600'
+                : 'bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-[#9CA3AF]'
             }`}
           >
             <FileSearch className="h-5 w-5" />
@@ -327,12 +333,14 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
           <div>
             <div
               className={`text-sm font-extrabold ${
-                mode === 'edit-bill' ? 'text-[#14532D]' : 'text-slate-900'
+                mode === 'edit-bill'
+                  ? 'text-[#14532D] dark:text-[#86EFAC]'
+                  : 'text-slate-900 dark:text-[#F9FAFB]'
               }`}
             >
               Option 2: Edit Bill by Bill Number
             </div>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-500 dark:text-[#9CA3AF]">
               Load any bill by Bill No (e.g. 000001) and edit all details
             </p>
           </div>
@@ -343,7 +351,7 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
       {mode === 'search-customer' && (
         <div className="space-y-5">
           {/* Search Card */}
-          <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+          <div className="bento-card p-4 sm:p-5">
             <form
               onSubmit={handlePhoneSearchSubmit}
               className="flex flex-col gap-3 sm:flex-row sm:items-center"
@@ -413,7 +421,7 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
                     }
                   }}
                   placeholder="Search by Customer Name or 10-digit Mobile Number..."
-                  className="pos-input w-full border border-slate-300 bg-white py-2.5 pl-10 pr-10 text-sm font-semibold text-slate-900 placeholder:font-normal placeholder:text-slate-400"
+                  className="pos-input w-full py-2.5 pl-10 pr-10 text-sm font-semibold"
                 />
                 {phoneInput && (
                   <button
@@ -433,7 +441,7 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
 
                 {/* Live Type-Ahead Suggestions */}
                 {showSuggestions && phoneSuggestions.length > 0 && (
-                  <div className="absolute left-0 right-0 top-full z-30 mt-1 max-h-64 overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-lg">
+                  <div className="absolute left-0 right-0 top-full z-30 mt-1 max-h-64 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-lg dark:border-white/10 dark:bg-[#17181C]">
                     {phoneSuggestions.map((entry, idx) => (
                       <button
                         key={entry.customer.phone}
@@ -442,21 +450,21 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
                           e.preventDefault();
                           selectCustomerByPhone(entry.customer.phone);
                         }}
-                        className={`flex w-full items-center justify-between border-b border-slate-100 px-3.5 py-2.5 text-left text-xs last:border-b-0 ${
+                        className={`flex w-full items-center justify-between border-b border-slate-100 px-3.5 py-2.5 text-left text-xs last:border-b-0 dark:border-white/[0.06] ${
                           idx === highlightIdx
-                            ? 'bg-[#ECFDF5] text-[#14532D]'
-                            : 'hover:bg-slate-50'
+                            ? 'bg-[#ECFDF5] text-[#14532D] dark:bg-emerald-500/20 dark:text-[#86EFAC]'
+                            : 'hover:bg-slate-50 dark:hover:bg-white/5'
                         }`}
                       >
                         <div>
-                          <span className="font-mono font-bold text-slate-900">
+                          <span className="font-mono font-bold text-slate-900 dark:text-[#F9FAFB]">
                             {entry.customer.phone}
                           </span>
-                          <span className="ml-2 font-bold uppercase text-slate-700">
+                          <span className="ml-2 font-bold uppercase text-slate-700 dark:text-[#9CA3AF]">
                             {entry.customer.name}
                           </span>
                         </div>
-                        <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+                        <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:bg-white/10 dark:text-[#9CA3AF]">
                           {entry.totalOrders}{' '}
                           {entry.totalOrders === 1 ? 'bill' : 'bills'}
                         </span>
@@ -477,7 +485,7 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
                 <button
                   type="button"
                   onClick={loadData}
-                  className="inline-flex items-center gap-1 rounded-[6px] border border-slate-300 bg-white px-3 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                  className="bento-elevated inline-flex items-center gap-1 rounded-lg px-3 py-2.5 text-xs font-bold hover:opacity-90"
                   title="Refresh"
                 >
                   <RefreshCw
@@ -497,13 +505,13 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
 
           {/* Empty Prompt (No Full List Rendered by Default) */}
           {!selectedCustomerSummary && !searchMessage && (
-            <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center">
-              <Phone className="mx-auto mb-2.5 h-8 w-8 text-slate-300" />
-              <p className="text-sm font-bold text-slate-700">
-                Search a customer by mobile number
+            <div className="bento-card border-dashed p-10 text-center">
+              <Phone className="mx-auto mb-2.5 h-8 w-8 text-slate-300 dark:text-slate-600" />
+              <p className="text-sm font-bold text-slate-700 dark:text-[#F9FAFB]">
+                Search a customer by name or mobile number
               </p>
-              <p className="mt-1 text-xs text-slate-500">
-                Type digits above to see live suggestions or press Enter to view
+              <p className="mt-1 text-xs text-slate-500 dark:text-[#9CA3AF]">
+                Type a name or digits above to see live suggestions or press Enter to view
                 all previous bills for that customer.
               </p>
             </div>
@@ -512,44 +520,44 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
           {/* Customer Summary Header + Bills Table */}
           {selectedCustomerSummary && (
             <>
-              <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+              <div className="bento-card p-4 sm:p-5">
                 <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                   <div className="flex items-center gap-3.5">
                     <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#16A34A] text-white">
                       <User className="h-6 w-6" />
                     </div>
                     <div>
-                      <h3 className="text-lg font-extrabold uppercase text-slate-900">
+                      <h3 className="text-lg font-extrabold uppercase text-slate-900 dark:text-[#F9FAFB]">
                         {selectedCustomerSummary.customer.name}
                       </h3>
-                      <p className="font-mono text-sm font-semibold text-slate-600">
+                      <p className="font-mono text-sm font-semibold text-slate-600 dark:text-[#9CA3AF]">
                         {selectedCustomerSummary.customer.phone}
                       </p>
                     </div>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-3">
-                    <div className="rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2">
-                      <span className="block text-[10px] font-bold uppercase text-slate-500">
+                    <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 dark:border-white/10 dark:bg-[#0D0E11]">
+                      <span className="block text-[10px] font-bold uppercase text-slate-500 dark:text-[#9CA3AF]">
                         Total Orders
                       </span>
-                      <span className="text-base font-black text-slate-900">
+                      <span className="font-mono text-base font-black text-slate-900 dark:text-[#F9FAFB]">
                         {selectedCustomerSummary.totalOrders}
                       </span>
                     </div>
-                    <div className="rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2">
-                      <span className="block text-[10px] font-bold uppercase text-slate-500">
+                    <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 dark:border-white/10 dark:bg-[#0D0E11]">
+                      <span className="block text-[10px] font-bold uppercase text-slate-500 dark:text-[#9CA3AF]">
                         Total Spent
                       </span>
-                      <span className="text-base font-black text-slate-900">
+                      <span className="font-mono text-base font-black text-slate-900 dark:text-[#F9FAFB]">
                         ₹{formatMoney(selectedCustomerSummary.totalSpent)}
                       </span>
                     </div>
-                    <div className="rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2">
-                      <span className="block text-[10px] font-bold uppercase text-amber-800">
+                    <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 dark:border-amber-300/25 dark:bg-amber-400/15">
+                      <span className="block text-[10px] font-bold uppercase text-amber-800 dark:text-[#FDE047]">
                         Pending Balance
                       </span>
-                      <span className="text-base font-black text-amber-950">
+                      <span className="font-mono text-base font-black text-amber-950 dark:text-[#FDE047]">
                         ₹{formatMoney(selectedCustomerSummary.pendingBalance)}
                       </span>
                     </div>
@@ -573,22 +581,22 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
               </div>
 
               {/* Customer's Previous Bills Table */}
-              <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-                <div className="border-b border-slate-200 bg-slate-50 px-4 py-3">
-                  <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-700">
+              <div className="bento-card overflow-hidden">
+                <div className="border-b border-slate-200 bg-slate-50 px-4 py-3 dark:border-white/[0.07] dark:bg-[#0D0E11]">
+                  <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-[#F9FAFB]">
                     Previous Bills ({customerBills.length})
                   </h4>
                 </div>
 
                 {customerBills.length === 0 ? (
-                  <div className="p-8 text-center text-xs text-slate-500">
+                  <div className="p-8 text-center text-xs text-slate-500 dark:text-[#9CA3AF]">
                     No bills recorded for this customer yet.
                   </div>
                 ) : (
                   <div className="overflow-x-auto">
                     <table className="w-full min-w-[900px] border-collapse text-left text-xs">
                       <thead>
-                        <tr className="border-b border-slate-200 bg-slate-50/70 text-[11px] font-bold uppercase text-slate-500">
+                        <tr className="border-b border-slate-200 bg-slate-50/70 text-[11px] font-bold uppercase text-slate-500 dark:border-white/[0.07] dark:bg-[#0D0E11] dark:text-[#9CA3AF]">
                           <th className="px-4 py-3">Bill No</th>
                           <th className="px-4 py-3">Booking Date</th>
                           <th className="px-4 py-3">Due Date</th>
@@ -600,19 +608,19 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
                           <th className="px-4 py-3 text-right">Actions</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-100">
+                      <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
                         {customerBills.map((bill) => (
                           <tr
                             key={bill.bill_no}
-                            className="hover:bg-slate-50/80"
+                            className="hover:bg-slate-50/80 dark:hover:bg-white/[0.03]"
                           >
-                            <td className="px-4 py-3 font-mono font-extrabold text-slate-900">
+                            <td className="px-4 py-3 font-mono font-extrabold text-slate-900 dark:text-[#F9FAFB]">
                               #{formatBillNo(bill.bill_no)}
                             </td>
-                            <td className="px-4 py-3 text-slate-600">
+                            <td className="px-4 py-3 text-slate-600 dark:text-[#9CA3AF]">
                               {formatDateDDMMYYYY(bill.booking_date)}
                             </td>
-                            <td className="px-4 py-3 text-slate-600">
+                            <td className="px-4 py-3 text-slate-600 dark:text-[#9CA3AF]">
                               {formatDateDDMMYYYY(bill.due_date)}
                             </td>
                             <td className="px-4 py-3">
@@ -620,24 +628,24 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
                                 {bill.items.map((item, idx) => (
                                   <span
                                     key={item.id || idx}
-                                    className="inline-flex items-center gap-1 rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[11px] font-semibold text-slate-700"
+                                    className="inline-flex items-center gap-1 rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[11px] font-semibold text-slate-700 dark:border-white/10 dark:bg-[#0D0E11] dark:text-[#9CA3AF]"
                                   >
                                     {item.qty}× {item.clothName} [{item.serviceCode}]
                                   </span>
                                 ))}
                               </div>
                             </td>
-                            <td className="px-4 py-3 text-right font-bold text-slate-900">
+                            <td className="px-4 py-3 text-right font-mono font-bold text-slate-900 dark:text-[#F9FAFB]">
                               ₹{formatMoney(bill.net_amount)}
                             </td>
-                            <td className="px-4 py-3 text-right font-semibold text-slate-700">
+                            <td className="px-4 py-3 text-right font-mono font-semibold text-slate-700 dark:text-[#9CA3AF]">
                               ₹{formatMoney(bill.advance)}
                             </td>
                             <td
-                              className={`px-4 py-3 text-right font-bold ${
+                              className={`px-4 py-3 text-right font-mono font-bold ${
                                 bill.balance > 0
-                                  ? 'text-amber-700'
-                                  : 'text-emerald-700'
+                                  ? 'text-amber-700 dark:text-[#FCA5A5]'
+                                  : 'text-emerald-700 dark:text-[#86EFAC]'
                               }`}
                             >
                               ₹{formatMoney(bill.balance)}
@@ -685,7 +693,7 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => onPreviewBill?.(bill.bill_no)}
-                                  className="inline-flex items-center gap-1 rounded-[6px] border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-800 hover:bg-slate-50"
+                                  className="bento-elevated inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold hover:opacity-90"
                                 >
                                   <Eye className="h-3 w-3" />
                                   Preview / Print
@@ -707,13 +715,13 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
       {/* OPTION 2: EDIT BILL BY BILL NUMBER */}
       {mode === 'edit-bill' && (
         <div className="space-y-4">
-          <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+          <div className="bento-card p-4 sm:p-5">
             <form
               onSubmit={handleLoadBill}
               className="flex flex-col gap-3 sm:flex-row sm:items-center"
             >
               <div className="flex-1">
-                <label className="mb-1 block text-xs font-bold text-slate-700">
+                <label className="mb-1 block text-xs font-bold text-slate-700 dark:text-[#F9FAFB]">
                   Bill No (accepts 1 or 000001)
                 </label>
                 <div className="flex items-center gap-2">
@@ -729,7 +737,7 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
                       onChange={handleBillNoChange}
                       onBlur={handleBillNoBlur}
                       placeholder="000001"
-                      className="pos-input w-full border border-slate-300 bg-white py-2.5 pl-8 pr-4 font-mono text-sm font-bold text-slate-900 placeholder:text-slate-400"
+                      className="pos-input w-full border py-2.5 pl-8 pr-4 font-mono text-sm font-bold"
                     />
                   </div>
                   <button
@@ -752,12 +760,12 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
           </div>
 
           {!loadedEditBill ? (
-            <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center">
-              <FileSearch className="mx-auto mb-2.5 h-8 w-8 text-slate-300" />
-              <p className="text-sm font-bold text-slate-700">
+            <div className="bento-card border-dashed p-10 text-center">
+              <FileSearch className="mx-auto mb-2.5 h-8 w-8 text-slate-300 dark:text-slate-600" />
+              <p className="text-sm font-bold text-slate-700 dark:text-[#F9FAFB]">
                 Enter a Bill Number to load and edit
               </p>
-              <p className="mt-1 text-xs text-slate-500">
+              <p className="mt-1 text-xs text-slate-500 dark:text-[#9CA3AF]">
                 Works both online with Supabase and offline with local cache.
               </p>
             </div>

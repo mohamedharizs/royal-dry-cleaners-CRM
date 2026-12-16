@@ -629,14 +629,14 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({
     <div className="mx-auto max-w-5xl p-4 sm:p-6">
       {/* Edit Mode Banner */}
       {isEditMode && editBill && (
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-amber-950">
+        <div className="bento-accent-amber mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3">
           <div className="flex items-center gap-2.5">
-            <Edit3 className="h-4 w-4 shrink-0 text-amber-700" />
+            <Edit3 className="h-4 w-4 shrink-0" />
             <div>
               <p className="text-xs font-extrabold sm:text-sm">
                 Editing Bill #{formatBillNo(editBill.bill_no)}
               </p>
-              <p className="text-[11px] font-medium text-amber-800">
+              <p className="text-[11px] font-medium opacity-85">
                 Original Bill No is locked. Saving will update this existing bill without creating a duplicate.
               </p>
             </div>
@@ -645,7 +645,7 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({
             <button
               type="button"
               onClick={onCancelEdit}
-              className="rounded-[6px] border border-amber-300 bg-white px-3 py-1.5 text-xs font-bold text-amber-900 hover:bg-amber-100"
+              className="rounded-lg border border-[var(--accent-amber-border)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-bold text-[var(--accent-amber-text)] hover:opacity-90"
             >
               Cancel Edit
             </button>
@@ -655,7 +655,7 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({
 
       {/* Saved / Updated Success Banner */}
       {savedBanner && (
-        <div className="mb-4 flex flex-col gap-3 rounded-lg border border-emerald-200 bg-[#ECFDF5] p-3.5 text-emerald-950 sm:flex-row sm:items-center sm:justify-between">
+        <div className="bento-accent-emerald mb-4 flex flex-col gap-3 rounded-xl p-3.5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-2.5">
             <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[#16A34A]" />
             <div>
@@ -724,19 +724,19 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({
 
       <form
         onSubmit={handleSaveAndPdf}
-        className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm"
+        className="bento-card overflow-hidden"
       >
           {/* SECTION 1: PLACE NEW ORDER (Customer & Booking) */}
           <div className="p-5">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-sm font-bold text-slate-900">
+              <h2 className="text-sm font-bold text-slate-900 dark:text-[#F9FAFB]">
                 {isEditMode ? 'Edit Order' : 'Place New Order'}
               </h2>
               <span
-                className={`inline-flex items-center gap-1.5 rounded-[6px] border px-2.5 py-1 text-xs font-bold ${
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold ${
                   isEditMode
-                    ? 'border-amber-300 bg-amber-50 text-amber-900'
-                    : 'border-emerald-200 bg-[#ECFDF5] text-[#15803D]'
+                    ? 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-300/30 dark:bg-amber-400/15 dark:text-[#FDE047]'
+                    : 'border-emerald-200 bg-[#ECFDF5] text-[#15803D] dark:border-emerald-400/30 dark:bg-emerald-500/15 dark:text-[#86EFAC]'
                 }`}
               >
                 {isEditMode && <Lock className="h-3 w-3" />}
@@ -809,10 +809,10 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({
                     }}
                     placeholder="10-digit mobile"
                     autoFocus
-                    className="pos-input h-10 w-full border border-slate-300 bg-white px-3 font-mono text-sm font-bold text-slate-900 placeholder:font-sans placeholder:text-xs placeholder:font-normal placeholder:text-slate-400"
+                    className="pos-input h-10 w-full px-3 font-mono text-sm font-bold placeholder:font-sans placeholder:text-xs placeholder:font-normal"
                   />
                   {activeDropdown === 'phone' && phoneMatches.length > 0 && (
-                    <ul className="absolute left-0 right-0 z-40 mt-1 max-h-60 overflow-y-auto rounded-[6px] border border-slate-200 bg-white py-1 shadow-lg">
+                    <ul className="absolute left-0 right-0 z-40 mt-1 max-h-60 overflow-y-auto rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] py-1 shadow-lg">
                       {phoneMatches.map((cust, idx) => (
                         <li key={cust.id || cust.phone}>
                           <button
@@ -848,7 +848,7 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({
                     </p>
                   )}
                   {existingCustomer && !lookingUpCustomer && (
-                    <div className="mt-1.5 inline-flex items-center gap-1 rounded bg-[#ECFDF5] px-2 py-0.5 text-[11px] font-semibold text-[#15803D] border border-emerald-200">
+                    <div className="bento-accent-emerald mt-1.5 inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-semibold">
                       <UserCheck className="h-3 w-3" />
                       Existing Customer • {pastBillsCount} past{' '}
                       {pastBillsCount === 1 ? 'bill' : 'bills'}
@@ -929,10 +929,10 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({
                         }
                       }}
                       placeholder="Full name"
-                      className={`pos-input h-10 w-full border px-3 text-sm font-bold uppercase placeholder:normal-case placeholder:text-xs placeholder:font-normal placeholder:text-slate-400 ${
+                      className={`pos-input h-10 w-full px-3 text-sm font-bold uppercase placeholder:normal-case placeholder:text-xs placeholder:font-normal ${
                         existingCustomer && !editNameEnabled
-                          ? 'border-emerald-200 bg-emerald-50/40 pr-20 text-slate-900 cursor-not-allowed'
-                          : 'border-slate-300 bg-white pr-3 text-slate-900'
+                          ? 'cursor-not-allowed pr-20 opacity-85'
+                          : 'pr-3'
                       }`}
                     />
                     {existingCustomer && (
@@ -958,7 +958,7 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({
                     )}
                   </div>
                   {activeDropdown === 'name' && nameMatches.length > 0 && (
-                    <ul className="absolute left-0 right-0 z-40 mt-1 max-h-60 overflow-y-auto rounded-[6px] border border-slate-200 bg-white py-1 shadow-lg">
+                    <ul className="absolute left-0 right-0 z-40 mt-1 max-h-60 overflow-y-auto rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] py-1 shadow-lg">
                       {nameMatches.map((cust, idx) => (
                         <li key={cust.id || cust.phone}>
                           <button
@@ -970,7 +970,7 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({
                             className={`flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-xs transition-colors ${
                               idx === dropdownHighlight
                                 ? 'bg-[#16A34A] text-white'
-                                : 'text-slate-800 hover:bg-emerald-50'
+                                : 'text-[var(--text-primary)] hover:bg-[var(--accent-emerald-bg)]'
                             }`}
                           >
                             <span className="font-bold uppercase">{cust.name}</span>
@@ -978,7 +978,7 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({
                               className={`font-mono font-semibold ${
                                 idx === dropdownHighlight
                                   ? 'text-emerald-100'
-                                  : 'text-slate-500'
+                                  : 'text-[var(--text-muted)]'
                               }`}
                             >
                               {cust.phone}
@@ -1001,7 +1001,7 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({
                   value={bookingDate}
                   onChange={handleBookingDateChange}
                   onKeyDown={(e) => handleEnterMove(e, dueDateRef.current)}
-                  className="pos-input h-10 flex-1 border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-900"
+                  className="pos-input h-10 flex-1 px-3 text-xs font-semibold"
                 />
               </div>
 
@@ -1016,7 +1016,7 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({
                   value={dueDate}
                   onChange={(e) => setDueDate(e.target.value)}
                   onKeyDown={(e) => handleEnterMove(e, saveButtonRef.current)}
-                  className="pos-input h-10 flex-1 border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-900"
+                  className="pos-input h-10 flex-1 px-3 text-xs font-semibold"
                 />
               </div>
             </div>
@@ -1027,16 +1027,22 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({
           {/* SECTION 2: ORDER DETAILS (Spreadsheet-Style Table) */}
           <div className="p-5">
             <div className="mb-3 flex items-center justify-between">
-              <h3 className="text-sm font-bold text-slate-900">Order Details</h3>
-              <span className="text-xs font-medium text-slate-500">
-                Press <kbd className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px]">Enter</kbd> to advance fields
+              <h3 className="text-sm font-bold text-[var(--text-primary)]">
+                Order Details
+              </h3>
+              <span className="text-xs font-medium text-[var(--text-muted)]">
+                Press{' '}
+                <kbd className="rounded border border-[var(--border-color)] bg-[var(--bg-readonly)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-secondary)]">
+                  Enter
+                </kbd>{' '}
+                to advance fields
               </span>
             </div>
 
-            <div className="overflow-x-auto rounded-[6px] border border-slate-200">
+            <div className="overflow-x-auto rounded-xl border border-[var(--border-color)] bg-[var(--bg-elevated)]">
               <table className="w-full min-w-[580px] border-collapse text-left">
                 <thead>
-                  <tr className="border-b border-slate-200 bg-[#F8FAFC] text-[11px] font-bold text-slate-600">
+                  <tr className="border-b border-[var(--border-color)] bg-[var(--bg-readonly)] text-[11px] font-bold text-[var(--text-secondary)]">
                     <th className="w-[34%] px-2.5 py-2.5">
                       <span className="text-rose-500">*</span> Garment / Product
                     </th>
@@ -1055,13 +1061,13 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({
                     <th className="w-[3%] px-2 py-2.5" />
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200">
+                <tbody className="divide-y divide-[var(--border-color)]">
                   {rows.map((row, index) => {
                     const rowAmt =
                       Math.max(0, Number(row.qty) || 0) *
                       Math.max(0, Number(row.rate) || 0);
                     return (
-                      <tr key={row.id} className="bg-white">
+                      <tr key={row.id} className="bg-[var(--bg-elevated)]">
                         {/* Garment / Product */}
                         <td className="p-1.5">
                           <ClothNameInput
@@ -1098,7 +1104,7 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({
                             onKeyDown={(e) =>
                               handleEnterMove(e, qtyRefs.current.get(row.id))
                             }
-                            className="pos-input h-10 w-full border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-900"
+                            className="pos-input h-10 w-full px-2.5 text-xs font-semibold"
                           >
                             {SERVICE_OPTIONS.map((opt) => (
                               <option key={opt.code} value={opt.code}>
@@ -1122,13 +1128,13 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({
                             onKeyDown={(e) =>
                               handleEnterMove(e, rateRefs.current.get(row.id))
                             }
-                            className="pos-input h-10 w-full border border-slate-300 bg-white px-2 text-center text-xs font-bold text-slate-900"
+                            className="pos-input h-10 w-full px-2 text-center text-xs font-bold"
                           />
                         </td>
 
                         {/* Unit Rate (₹) */}
                         <td className="p-1.5">
-                          <div className="flex h-10 overflow-hidden rounded-[6px] border border-slate-300 bg-white focus-within:border-[#16A34A] focus-within:ring-2 focus-within:ring-emerald-500/20">
+                          <div className="flex h-10 overflow-hidden rounded-lg border border-[var(--border-color)] bg-[var(--bg-input)] focus-within:border-[#16A34A] focus-within:ring-2 focus-within:ring-emerald-500/20">
                             <input
                               ref={(el) => {
                                 if (el) rateRefs.current.set(row.id, el);
@@ -1165,9 +1171,9 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({
                                 }
                               }}
                               placeholder="0"
-                              className="w-full bg-transparent px-2 text-right text-xs font-bold text-slate-900 focus:outline-none"
+                              className="w-full bg-transparent px-2 text-right font-mono text-xs font-bold text-[var(--text-primary)] focus:outline-none"
                             />
-                            <span className="flex items-center border-l border-slate-200 bg-slate-50 px-2 text-[11px] font-semibold text-slate-500">
+                            <span className="flex items-center border-l border-[var(--border-color)] bg-[var(--bg-readonly)] px-2 text-[11px] font-semibold text-[var(--text-muted)]">
                               ₹
                             </span>
                           </div>
@@ -1175,11 +1181,11 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({
 
                         {/* Amount (₹) */}
                         <td className="p-1.5">
-                          <div className="flex h-10 overflow-hidden rounded-[6px] border border-slate-200 bg-[#F8FAFC]">
-                            <div className="flex flex-1 items-center justify-end px-2 text-xs font-bold text-slate-800">
+                          <div className="bento-readonly flex h-10 overflow-hidden rounded-lg">
+                            <div className="flex flex-1 items-center justify-end px-2 font-mono text-xs font-bold text-[var(--text-primary)]">
                               {rowAmt}
                             </div>
-                            <span className="flex items-center border-l border-slate-200 bg-slate-100 px-2 text-[11px] font-semibold text-slate-500">
+                            <span className="flex items-center border-l border-[var(--border-color)] bg-[var(--bg-readonly)] px-2 text-[11px] font-semibold text-[var(--text-muted)]">
                               ₹
                             </span>
                           </div>
@@ -1222,43 +1228,45 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({
 
           {/* SECTION 3: CHARGES & PAYMENT GRID */}
           <div className="p-5">
-            <h3 className="mb-4 text-sm font-bold text-slate-900">Charges</h3>
+            <h3 className="mb-4 text-sm font-bold text-[var(--text-primary)]">
+              Charges
+            </h3>
 
             <div className="grid grid-cols-1 gap-x-8 gap-y-3 md:grid-cols-2">
               {/* LEFT COLUMN: Read-only Totals */}
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-4">
-                  <span className="text-xs font-semibold text-slate-600">
+                  <span className="text-xs font-semibold text-[var(--text-secondary)]">
                     Total Pieces
                   </span>
-                  <div className="flex h-10 w-44 items-center justify-end rounded-[6px] border border-slate-200 bg-[#F8FAFC] px-3 text-sm font-bold text-slate-900">
+                  <div className="bento-readonly flex h-10 w-44 items-center justify-end rounded-lg px-3 font-mono text-sm font-bold">
                     {totals.totalQty} pcs
                   </div>
                 </div>
 
                 <div className="flex items-center justify-between gap-4">
-                  <span className="text-xs font-semibold text-slate-600">
+                  <span className="text-xs font-semibold text-[var(--text-secondary)]">
                     Subtotal (₹)
                   </span>
-                  <div className="flex h-10 w-44 overflow-hidden rounded-[6px] border border-slate-200 bg-[#F8FAFC]">
-                    <div className="flex flex-1 items-center justify-end px-3 text-sm font-bold text-slate-900">
+                  <div className="bento-readonly flex h-10 w-44 overflow-hidden rounded-lg">
+                    <div className="flex flex-1 items-center justify-end px-3 font-mono text-sm font-bold">
                       {formatMoney(totals.subTotal)}
                     </div>
-                    <span className="flex items-center border-l border-slate-200 bg-slate-100 px-2.5 text-xs font-semibold text-slate-500">
+                    <span className="flex items-center border-l border-[var(--border-color)] px-2.5 text-xs font-semibold text-[var(--text-muted)]">
                       ₹
                     </span>
                   </div>
                 </div>
 
                 <div className="flex items-center justify-between gap-4">
-                  <span className="text-xs font-extrabold text-slate-900">
+                  <span className="text-xs font-extrabold text-[var(--text-primary)]">
                     Net Amount (₹)
                   </span>
-                  <div className="flex h-10 w-44 overflow-hidden rounded-[6px] border border-emerald-300 bg-[#ECFDF5]">
-                    <div className="flex flex-1 items-center justify-end px-3 text-sm font-extrabold text-[#15803D]">
+                  <div className="bento-accent-emerald flex h-10 w-44 overflow-hidden rounded-lg">
+                    <div className="flex flex-1 items-center justify-end px-3 font-mono text-sm font-extrabold">
                       {formatMoney(totals.netAmount)}
                     </div>
-                    <span className="flex items-center border-l border-emerald-200 bg-emerald-100/70 px-2.5 text-xs font-bold text-[#15803D]">
+                    <span className="flex items-center border-l border-[var(--accent-emerald-border)] px-2.5 text-xs font-bold">
                       ₹
                     </span>
                   </div>
@@ -1268,10 +1276,10 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({
               {/* RIGHT COLUMN: Editable Inputs */}
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-4">
-                  <label className="text-xs font-semibold text-slate-600">
+                  <label className="text-xs font-semibold text-[var(--text-secondary)]">
                     Additional Charges (₹)
                   </label>
-                  <div className="flex h-10 w-44 overflow-hidden rounded-[6px] border border-slate-300 bg-white focus-within:border-[#16A34A] focus-within:ring-2 focus-within:ring-emerald-500/20">
+                  <div className="flex h-10 w-44 overflow-hidden rounded-lg border border-[var(--border-color)] bg-[var(--bg-input)] focus-within:border-[#16A34A] focus-within:ring-2 focus-within:ring-emerald-500/20">
                     <input
                       ref={additionalChargesRef}
                       type="number"
@@ -1280,19 +1288,19 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({
                       value={additionalCharges}
                       onChange={(e) => setAdditionalCharges(e.target.value)}
                       onKeyDown={(e) => handleEnterMove(e, discountRef.current)}
-                      className="w-full bg-transparent px-3 text-right text-sm font-bold text-slate-900 focus:outline-none"
+                      className="w-full bg-transparent px-3 text-right font-mono text-sm font-bold text-[var(--text-primary)] focus:outline-none"
                     />
-                    <span className="flex items-center border-l border-slate-200 bg-slate-50 px-2.5 text-xs font-semibold text-slate-500">
+                    <span className="flex items-center border-l border-[var(--border-color)] bg-[var(--bg-readonly)] px-2.5 text-xs font-semibold text-[var(--text-muted)]">
                       ₹
                     </span>
                   </div>
                 </div>
 
                 <div className="flex items-center justify-between gap-4">
-                  <label className="text-xs font-semibold text-slate-600">
+                  <label className="text-xs font-semibold text-[var(--text-secondary)]">
                     Discount (₹)
                   </label>
-                  <div className="flex h-10 w-44 overflow-hidden rounded-[6px] border border-slate-300 bg-white focus-within:border-[#16A34A] focus-within:ring-2 focus-within:ring-emerald-500/20">
+                  <div className="flex h-10 w-44 overflow-hidden rounded-lg border border-[var(--border-color)] bg-[var(--bg-input)] focus-within:border-[#16A34A] focus-within:ring-2 focus-within:ring-emerald-500/20">
                     <input
                       ref={discountRef}
                       type="number"
@@ -1301,19 +1309,19 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({
                       value={discount}
                       onChange={(e) => setDiscount(e.target.value)}
                       onKeyDown={(e) => handleEnterMove(e, advanceRef.current)}
-                      className="w-full bg-transparent px-3 text-right text-sm font-bold text-slate-900 focus:outline-none"
+                      className="w-full bg-transparent px-3 text-right font-mono text-sm font-bold text-[var(--text-primary)] focus:outline-none"
                     />
-                    <span className="flex items-center border-l border-slate-200 bg-slate-50 px-2.5 text-xs font-semibold text-slate-500">
+                    <span className="flex items-center border-l border-[var(--border-color)] bg-[var(--bg-readonly)] px-2.5 text-xs font-semibold text-[var(--text-muted)]">
                       ₹
                     </span>
                   </div>
                 </div>
 
                 <div className="flex items-center justify-between gap-4">
-                  <label className="text-xs font-semibold text-slate-700">
+                  <label className="text-xs font-semibold text-[var(--text-secondary)]">
                     Advance Paid (₹)
                   </label>
-                  <div className="flex h-10 w-44 overflow-hidden rounded-[6px] border border-slate-300 bg-white focus-within:border-[#16A34A] focus-within:ring-2 focus-within:ring-emerald-500/20">
+                  <div className="flex h-10 w-44 overflow-hidden rounded-lg border border-[var(--border-color)] bg-[var(--bg-input)] focus-within:border-[#16A34A] focus-within:ring-2 focus-within:ring-emerald-500/20">
                     <input
                       ref={advanceRef}
                       type="number"
@@ -1322,16 +1330,16 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({
                       value={advance}
                       onChange={(e) => setAdvance(e.target.value)}
                       onKeyDown={(e) => handleEnterMove(e, paymentModeRef.current)}
-                      className="w-full bg-transparent px-3 text-right text-sm font-bold text-slate-900 focus:outline-none"
+                      className="w-full bg-transparent px-3 text-right font-mono text-sm font-bold text-[var(--text-primary)] focus:outline-none"
                     />
-                    <span className="flex items-center border-l border-slate-200 bg-slate-50 px-2.5 text-xs font-semibold text-slate-500">
+                    <span className="flex items-center border-l border-[var(--border-color)] bg-[var(--bg-readonly)] px-2.5 text-xs font-semibold text-[var(--text-muted)]">
                       ₹
                     </span>
                   </div>
                 </div>
 
                 <div className="flex items-center justify-between gap-4">
-                  <label className="text-xs font-semibold text-slate-600">
+                  <label className="text-xs font-semibold text-[var(--text-secondary)]">
                     Payment Mode
                   </label>
                   <select
@@ -1339,7 +1347,7 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({
                     value={paymentMode}
                     onChange={(e) => setPaymentMode(e.target.value as PaymentMode)}
                     onKeyDown={(e) => handleEnterMove(e, dueDateRef.current)}
-                    className="pos-input h-10 w-44 border border-slate-300 bg-white px-3 text-xs font-bold text-slate-900"
+                    className="pos-input h-10 w-44 px-3 text-xs font-bold"
                   >
                     <option value="Cash">Cash</option>
                     <option value="UPI">UPI</option>
@@ -1348,14 +1356,14 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({
                 </div>
 
                 <div className="flex items-center justify-between gap-4">
-                  <span className="text-xs font-extrabold text-amber-900">
+                  <span className="text-xs font-extrabold text-[var(--accent-amber-text)]">
                     Balance Due (₹)
                   </span>
-                  <div className="flex h-10 w-44 overflow-hidden rounded-[6px] border border-amber-300 bg-amber-50">
-                    <div className="flex flex-1 items-center justify-end px-3 text-sm font-extrabold text-amber-950">
+                  <div className="bento-accent-amber flex h-10 w-44 overflow-hidden rounded-lg">
+                    <div className="flex flex-1 items-center justify-end px-3 font-mono text-sm font-extrabold">
                       {formatMoney(totals.balance)}
                     </div>
-                    <span className="flex items-center border-l border-amber-200 bg-amber-100/70 px-2.5 text-xs font-bold text-amber-800">
+                    <span className="flex items-center border-l border-[var(--accent-amber-border)] px-2.5 text-xs font-bold">
                       ₹
                     </span>
                   </div>
@@ -1364,10 +1372,10 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({
             </div>
           </div>
 
-          <hr className="border-t border-[#E2E8F0]" />
+          <hr className="border-t border-[var(--border-color)]" />
 
           {/* SECTION 4: SETTLEMENT & DELIVERY ACTIONS */}
-          <div className="bg-[#F8FAFC] p-5">
+          <div className="bg-[var(--bg-elevated)] p-5">
             {errorMsg && (
               <div className="mb-3 rounded-[6px] border border-rose-300 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-800">
                 {errorMsg}
@@ -1394,7 +1402,7 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({
               <button
                 type="button"
                 onClick={() => generateA6ReceiptPdf(previewData)}
-                className="inline-flex items-center justify-center gap-2 rounded-[6px] border border-slate-300 bg-white px-4 py-3 text-xs font-bold text-slate-700 transition hover:bg-slate-50"
+                className="bento-elevated inline-flex items-center justify-center gap-2 rounded-lg px-4 py-3 text-xs font-bold transition hover:opacity-90"
               >
                 <FileDown className="h-4 w-4" />
                 Download PDF
@@ -1403,7 +1411,7 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({
               <button
                 type="button"
                 onClick={handleWhatsAppShare}
-                className="inline-flex items-center justify-center gap-2 rounded-[6px] border border-emerald-300 bg-[#ECFDF5] px-4 py-3 text-xs font-bold text-[#15803D] transition hover:bg-emerald-100"
+                className="bento-accent-emerald inline-flex items-center justify-center gap-2 rounded-lg px-4 py-3 text-xs font-bold transition hover:opacity-90"
               >
                 <MessageCircle className="h-4 w-4" />
                 Share WhatsApp
