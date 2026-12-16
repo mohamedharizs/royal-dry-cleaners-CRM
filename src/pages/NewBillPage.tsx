@@ -27,13 +27,13 @@ import {
 import type { Bill, BillItem, Customer, ServiceCode } from '../types';
 import {
   addDaysISO,
+  buildPdfFilename,
   formatBillNo,
   formatMoney,
   getTodayISO,
   sanitizePhone,
 } from '../utils/format';
 import {
-  downloadBlob,
   generateA6ReceiptPdf,
   generateA6ReceiptPdfBlob,
 } from '../utils/pdfExport';
@@ -473,14 +473,13 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({
         balance: bill.balance,
       };
 
-      const { blob, filename } = await generateA6ReceiptPdfBlob(pdfData);
-      downloadBlob(blob, filename);
-
+      const filename = buildPdfFilename(bill.customer_name, bill.bill_no);
       let pdfUrl: string | null = null;
       let whatsappSent = false;
       let whatsappError: string | undefined;
 
       if (mode === 'supabase') {
+        const { blob } = await generateA6ReceiptPdfBlob(pdfData);
         const uploadRes = await uploadBillPdfAndSaveUrl(
           bill.bill_no,
           blob,
