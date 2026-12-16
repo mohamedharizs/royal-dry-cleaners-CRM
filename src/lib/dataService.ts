@@ -63,10 +63,11 @@ export interface SaveBillInput {
 
 export interface PendingSyncItem {
   id: string;
-  type?: 'create' | 'update';
+  type?: 'create' | 'update' | 'status';
   billNo?: number;
   localBillNo: number;
-  input: SaveBillInput;
+  input?: SaveBillInput;
+  status?: OrderStatus;
   createdAt: string;
 }
 
@@ -778,6 +779,22 @@ export async function updateBillStatus(
   if (idx === -1) return null;
   bills[idx] = { ...bills[idx], status };
   writeLocalBills(bills);
+
+  if (client) {
+    const queue = readPendingSyncQueue().filter(
+      (q) => !(q.type === 'status' && q.billNo === billNo)
+    );
+    queue.push({
+      id: generateUuid(),
+      type: 'status',
+      billNo,
+      localBillNo: billNo,
+      status,
+      createdAt: new Date().toISOString(),
+    });
+    writePendingSyncQueue(queue);
+  }
+
   return bills[idx];
 }
 
@@ -948,6 +965,36 @@ export async function syncPendingBills(
   try {
     for (const item of queue) {
       try {
+        if (item.type === 'status' && item.billNo && item.status) {
+          const { data, error } = await client
+            .from('bills')
+            .update({ status: item.status })
+            .eq('bill_no', item.billNo)
+            .select()
+            .single();
+          if (error) throw error;
+          const syncedStatusBill = normalizeBillRow(data as Record<string, unknown>);
+          const remainingQueue = readPendingSyncQueue().filter(
+            (q) => q.id !== item.id
+          );
+          writePendingSyncQueue(remainingQueue);
+          const cachedBills = readLocalBills().map((b) =>
+            b.bill_no === syncedStatusBill.bill_no ? syncedStatusBill : b
+          );
+          writeLocalBills(cachedBills);
+          syncedCount += 1;
+          onProgress?.(remainingQueue.length);
+          continue;
+        }
+
+        if (!item.input) {
+          const remainingQueue = readPendingSyncQueue().filter(
+            (q) => q.id !== item.id
+          );
+          writePendingSyncQueue(remainingQueue);
+          continue;
+        }
+
         const syncedBill =
           item.type === 'update' && item.billNo
             ? await updateBillInSupabase(client, item.billNo, item.input)

@@ -141,11 +141,16 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
   }, [customers, bills]);
 
   const phoneSuggestions = useMemo(() => {
+    const raw = phoneInput.trim().toLowerCase();
+    if (!raw) return [];
     const digits = sanitizePhone(phoneInput);
-    if (!digits) return [];
     return customerIndex
-      .filter((entry) => entry.customer.phone.includes(digits))
-      .slice(0, 8);
+      .filter(
+        (entry) =>
+          entry.customer.name.toLowerCase().includes(raw) ||
+          (digits.length > 0 && entry.customer.phone.includes(digits))
+      )
+      .slice(0, 10);
   }, [customerIndex, phoneInput]);
 
   const selectedCustomerSummary = useMemo(() => {
@@ -173,14 +178,19 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
 
   const handlePhoneSearchSubmit = (e?: React.FormEvent) => {
     e?.preventDefault();
+    const raw = phoneInput.trim().toLowerCase();
     const digits = sanitizePhone(phoneInput);
-    if (!digits) {
+    if (!raw) {
       setSelectedPhone(null);
-      setSearchMessage('Enter a 10-digit mobile number to search.');
+      setSearchMessage('Enter a customer name or mobile number to search.');
       return;
     }
 
-    const exact = customerIndex.find((entry) => entry.customer.phone === digits);
+    const exact = customerIndex.find(
+      (entry) =>
+        (digits.length > 0 && entry.customer.phone === digits) ||
+        entry.customer.name.toLowerCase() === raw
+    );
     if (exact) {
       selectCustomerByPhone(exact.customer.phone);
       return;
@@ -191,9 +201,16 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
       return;
     }
 
+    if (phoneSuggestions.length > 1) {
+      setSelectedPhone(null);
+      setShowSuggestions(true);
+      setSearchMessage('');
+      return;
+    }
+
     setSelectedPhone(null);
     setShowSuggestions(false);
-    setSearchMessage(`No customer found for mobile number "${digits}".`);
+    setSearchMessage(`No customer found matching "${phoneInput.trim()}".`);
   };
 
   const handleStatusChange = async (billNo: number, newStatus: OrderStatus) => {
@@ -204,6 +221,7 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
         setBills((prev) =>
           prev.map((b) => (b.bill_no === billNo ? updated : b))
         );
+        onBillUpdated?.();
       }
     } finally {
       setBusyBillNo(null);
@@ -280,10 +298,10 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
                 mode === 'search-customer' ? 'text-[#14532D]' : 'text-slate-900'
               }`}
             >
-              Option 1: Search Customer by Mobile Number
+              Option 1: Search Customer by Name or Mobile
             </div>
             <p className="text-xs text-slate-500">
-              Look up a customer to view summary stats and all previous bills
+              Filter by customer name or mobile number to view summary &amp; bills
             </p>
           </div>
         </button>
@@ -334,24 +352,23 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
                 <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                 <input
                   ref={phoneSearchRef}
-                  type="tel"
-                  inputMode="numeric"
-                  maxLength={10}
+                  type="text"
                   value={phoneInput}
                   onChange={(e) => {
-                    const digits = sanitizePhone(e.target.value);
-                    setPhoneInput(digits);
+                    const val = e.target.value;
+                    const digits = sanitizePhone(val);
+                    setPhoneInput(val);
                     setSearchMessage('');
-                    setShowSuggestions(digits.length > 0);
+                    setShowSuggestions(val.trim().length > 0);
                     setHighlightIdx(-1);
-                    if (digits.length === 10) {
+                    if (digits.length === 10 && val.trim() === digits) {
                       const exact = customerIndex.find(
                         (entry) => entry.customer.phone === digits
                       );
                       if (exact) {
                         selectCustomerByPhone(exact.customer.phone);
                       }
-                    } else if (digits.length === 0) {
+                    } else if (val.trim().length === 0) {
                       setSelectedPhone(null);
                     }
                   }}
@@ -395,8 +412,8 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
                       );
                     }
                   }}
-                  placeholder="Enter 10-digit Customer Mobile Number..."
-                  className="pos-input w-full border border-slate-300 bg-white py-2.5 pl-10 pr-10 font-mono text-sm font-semibold text-slate-900 placeholder:font-sans placeholder:font-normal placeholder:text-slate-400"
+                  placeholder="Search by Customer Name or 10-digit Mobile Number..."
+                  className="pos-input w-full border border-slate-300 bg-white py-2.5 pl-10 pr-10 text-sm font-semibold text-slate-900 placeholder:font-normal placeholder:text-slate-400"
                 />
                 {phoneInput && (
                   <button

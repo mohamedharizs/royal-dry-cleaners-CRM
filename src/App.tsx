@@ -399,6 +399,10 @@ export function App() {
                 setEditingBill(bill);
                 setActiveTab('new-bill');
               }}
+              onBillUpdated={() => {
+                setPendingCount(getPendingSyncCount());
+                setCrmRefreshTrigger((n) => n + 1);
+              }}
             />
           )}
           {activeTab === 'customers' && (

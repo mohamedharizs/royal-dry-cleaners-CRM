@@ -1,9 +1,12 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
+  Clock,
   Edit3,
+  Eye,
   FileDown,
   FileSearch,
+  List,
   Plus,
   Printer,
   RefreshCw,
@@ -15,12 +18,14 @@ import {
   ReceiptFrontCard,
   type ReceiptPreviewData,
 } from '../components/ReceiptCards';
-import { fetchBillByNo } from '../lib/dataService';
+import {
+  fetchAllBills,
+  fetchBillByNo,
+  updateBillStatus,
+} from '../lib/dataService';
 import type { Bill } from '../types';
 import { formatBillNo, formatDateDDMMYYYY, formatMoney } from '../utils/format';
-import {
-  generateA6ReceiptPdf,
-} from '../utils/pdfExport';
+import { generateA6ReceiptPdf } from '../utils/pdfExport';
 import { buildWhatsAppBillUrl, openWhatsAppUrl } from '../utils/whatsapp';
 
 type PrintPagesMode = 'front' | 'both';
@@ -31,6 +36,7 @@ interface PrintPreviewPageProps {
   onDismissToast?: () => void;
   onNewBill?: () => void;
   onEditBill?: (bill: Bill) => void;
+  onBillUpdated?: () => void;
 }
 
 export const PrintPreviewPage: React.FC<PrintPreviewPageProps> = ({
@@ -39,17 +45,31 @@ export const PrintPreviewPage: React.FC<PrintPreviewPageProps> = ({
   onDismissToast,
   onNewBill,
   onEditBill,
+  onBillUpdated,
 }) => {
   const [billNoInput, setBillNoInput] = useState<string>(() =>
     initialBillNo ? formatBillNo(initialBillNo) : ''
   );
   const [bill, setBill] = useState<Bill | null>(null);
+  const [billsList, setBillsList] = useState<Bill[]>([]);
+  const [loadingList, setLoadingList] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(Boolean(initialBillNo));
   const [lookupError, setLookupError] = useState<string>('');
   const [downloading, setDownloading] = useState<boolean>(false);
+  const [busyStatusBillNo, setBusyStatusBillNo] = useState<number | null>(null);
   const [printMode, setPrintMode] = useState<PrintPagesMode>('front');
 
   const billNoInputRef = useRef<HTMLInputElement>(null);
+
+  const loadBillsList = useCallback(async () => {
+    setLoadingList(true);
+    try {
+      const all = await fetchAllBills();
+      setBillsList([...all].sort((a, b) => b.bill_no - a.bill_no));
+    } finally {
+      setLoadingList(false);
+    }
+  }, []);
 
   const loadBillByNumber = useCallback(async (num: number) => {
     if (!Number.isFinite(num) || num <= 0) {
@@ -75,6 +95,10 @@ export const PrintPreviewPage: React.FC<PrintPreviewPageProps> = ({
   }, []);
 
   useEffect(() => {
+    loadBillsList();
+  }, [loadBillsList]);
+
+  useEffect(() => {
     if (initialBillNo && initialBillNo > 0) {
       loadBillByNumber(initialBillNo);
     } else {
@@ -85,6 +109,31 @@ export const PrintPreviewPage: React.FC<PrintPreviewPageProps> = ({
       setTimeout(() => billNoInputRef.current?.focus(), 0);
     }
   }, [initialBillNo, loadBillByNumber]);
+
+  const sortedBillsList = useMemo(
+    () => [...billsList].sort((a, b) => b.bill_no - a.bill_no),
+    [billsList]
+  );
+
+  const handleToggleDeliveryStatus = async (targetBill: Bill) => {
+    const nextStatus =
+      targetBill.status === 'Delivered' ? 'Received' : 'Delivered';
+    setBusyStatusBillNo(targetBill.bill_no);
+    try {
+      const updated = await updateBillStatus(targetBill.bill_no, nextStatus);
+      if (updated) {
+        setBillsList((prev) =>
+          prev.map((b) => (b.bill_no === targetBill.bill_no ? updated : b))
+        );
+        setBill((prev) =>
+          prev && prev.bill_no === targetBill.bill_no ? updated : prev
+        );
+        onBillUpdated?.();
+      }
+    } finally {
+      setBusyStatusBillNo(null);
+    }
+  };
 
   const handlePrint = useCallback(() => {
     if (!bill) return;
@@ -185,7 +234,6 @@ export const PrintPreviewPage: React.FC<PrintPreviewPageProps> = ({
 
   return (
     <div className="rdc-print-page-root mx-auto max-w-6xl p-4 print:m-0 print:max-w-none print:p-0 sm:p-6">
-
       {/* Top-Right Confirmation Toast */}
       {toastMessage && (
         <div className="fixed right-4 top-16 z-50 flex items-center gap-2.5 rounded-lg border border-emerald-300 bg-[#ECFDF5] px-4 py-2.5 text-xs font-bold text-[#14532D] shadow-lg print:hidden">
@@ -241,24 +289,65 @@ export const PrintPreviewPage: React.FC<PrintPreviewPageProps> = ({
             </button>
 
             {bill && (
-              <div className="ml-1 hidden items-center gap-2 text-xs text-slate-600 sm:flex">
-                <span className="font-bold uppercase text-slate-900">
-                  {bill.customer_name}
-                </span>
-                <span>•</span>
-                <span className="font-mono">{bill.customer_phone}</span>
-                <span>•</span>
-                <span>Booked {formatDateDDMMYYYY(bill.booking_date)}</span>
-                <span>•</span>
-                <span className="font-mono font-bold text-slate-900">
-                  ₹{formatMoney(bill.net_amount)}
-                </span>
-              </div>
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBill(null);
+                    setBillNoInput('');
+                    setLookupError('');
+                    loadBillsList();
+                  }}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  <List className="h-3.5 w-3.5" />
+                  All Bills
+                </button>
+                <div className="ml-1 hidden items-center gap-2 text-xs text-slate-600 sm:flex">
+                  <span className="font-bold uppercase text-slate-900">
+                    {bill.customer_name}
+                  </span>
+                  <span>•</span>
+                  <span className="font-mono">{bill.customer_phone}</span>
+                  <span>•</span>
+                  <span>Booked {formatDateDDMMYYYY(bill.booking_date)}</span>
+                  <span>•</span>
+                  <span className="font-mono font-bold text-slate-900">
+                    ₹{formatMoney(bill.net_amount)}
+                  </span>
+                </div>
+              </>
             )}
           </form>
 
           {/* Action Buttons + Segmented Print Mode Toggle */}
           <div className="flex flex-wrap items-center gap-2">
+            {bill && (
+              <button
+                type="button"
+                disabled={busyStatusBillNo === bill.bill_no}
+                onClick={() => handleToggleDeliveryStatus(bill)}
+                title="Click to toggle Pending / Delivered"
+                className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-bold transition disabled:opacity-50 ${
+                  bill.status === 'Delivered'
+                    ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                    : 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                }`}
+              >
+                {bill.status === 'Delivered' ? (
+                  <>
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    Delivered
+                  </>
+                ) : (
+                  <>
+                    <Clock className="h-3.5 w-3.5" />
+                    Pending
+                  </>
+                )}
+              </button>
+            )}
+
             {/* Segmented Toggle: Front Only (Default) | Front + Back */}
             <div className="inline-flex h-9 items-center rounded-lg border border-slate-200 bg-slate-100 p-0.5">
               <button
@@ -348,21 +437,140 @@ export const PrintPreviewPage: React.FC<PrintPreviewPageProps> = ({
         )}
       </div>
 
-      {/* Report Canvas */}
+      {/* Report Canvas OR Newest-First Bills List */}
       {loading ? (
         <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white p-8 text-sm font-semibold text-slate-600 print:hidden">
           <RefreshCw className="h-4 w-4 animate-spin text-[#16A34A]" />
           Loading Bill #{billNoInput || '...'}...
         </div>
       ) : !previewData ? (
-        <div className="rounded-xl border border-dashed border-slate-300 bg-white p-12 text-center print:hidden">
-          <Printer className="mx-auto mb-2.5 h-8 w-8 text-slate-300" />
-          <p className="text-sm font-bold text-slate-700">
-            Enter a Bill No above and press Enter or View
-          </p>
-          <p className="mt-1 text-xs text-slate-500">
-            Loads any bill from Supabase or local offline cache for A4/A6 printing.
-          </p>
+        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm print:hidden">
+          <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-4 py-3">
+            <div>
+              <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-700">
+                All Bills — Newest First ({sortedBillsList.length})
+              </h3>
+              <p className="text-[11px] text-slate-500">
+                Click any bill to preview &amp; print, or toggle Pending / Delivered directly
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={loadBillsList}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${loadingList ? 'animate-spin' : ''}`}
+              />
+              Refresh
+            </button>
+          </div>
+
+          {sortedBillsList.length === 0 ? (
+            <div className="p-12 text-center">
+              <Printer className="mx-auto mb-2.5 h-8 w-8 text-slate-300" />
+              <p className="text-sm font-bold text-slate-700">
+                No bills recorded yet
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                Create a bill in New Bill (F2) or enter a Bill No above.
+              </p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse text-left text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-[#F8FAFC] text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    <th className="px-4 py-2.5">Bill No</th>
+                    <th className="px-4 py-2.5">Customer</th>
+                    <th className="px-4 py-2.5">Booking</th>
+                    <th className="px-4 py-2.5">Due Date</th>
+                    <th className="px-4 py-2.5 text-center">Pieces</th>
+                    <th className="px-4 py-2.5 text-right">Net Amt</th>
+                    <th className="px-4 py-2.5 text-right">Balance</th>
+                    <th className="px-4 py-2.5">Delivery Status</th>
+                    <th className="px-4 py-2.5 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {sortedBillsList.map((b) => {
+                    const isDelivered = b.status === 'Delivered';
+                    return (
+                      <tr key={b.bill_no} className="hover:bg-slate-50/80">
+                        <td className="px-4 py-2.5 font-mono font-extrabold text-slate-900">
+                          #{formatBillNo(b.bill_no)}
+                        </td>
+                        <td className="px-4 py-2.5">
+                          <div className="font-bold uppercase text-slate-900">
+                            {b.customer_name}
+                          </div>
+                          <div className="font-mono text-[11px] text-slate-500">
+                            {b.customer_phone}
+                          </div>
+                        </td>
+                        <td className="px-4 py-2.5 text-slate-600">
+                          {formatDateDDMMYYYY(b.booking_date)}
+                        </td>
+                        <td className="px-4 py-2.5 text-slate-600">
+                          {formatDateDDMMYYYY(b.due_date)}
+                        </td>
+                        <td className="px-4 py-2.5 text-center font-semibold text-slate-800">
+                          {b.total_qty}
+                        </td>
+                        <td className="px-4 py-2.5 text-right font-mono font-bold text-slate-900">
+                          ₹{formatMoney(b.net_amount)}
+                        </td>
+                        <td className="px-4 py-2.5 text-right font-mono font-bold">
+                          {b.balance > 0 ? (
+                            <span className="text-amber-700">
+                              ₹{formatMoney(b.balance)}
+                            </span>
+                          ) : (
+                            <span className="text-emerald-700">Paid</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-2.5">
+                          <button
+                            type="button"
+                            disabled={busyStatusBillNo === b.bill_no}
+                            onClick={() => handleToggleDeliveryStatus(b)}
+                            title="Click to toggle Pending / Delivered"
+                            className={`inline-flex cursor-pointer items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-bold transition disabled:opacity-50 ${
+                              isDelivered
+                                ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                                : 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                            }`}
+                          >
+                            {isDelivered ? (
+                              <>
+                                <CheckCircle2 className="h-3 w-3" />
+                                Delivered
+                              </>
+                            ) : (
+                              <>
+                                <Clock className="h-3 w-3" />
+                                Pending
+                              </>
+                            )}
+                          </button>
+                        </td>
+                        <td className="px-4 py-2.5 text-right">
+                          <button
+                            type="button"
+                            onClick={() => loadBillByNumber(b.bill_no)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-800 hover:bg-slate-50"
+                          >
+                            <Eye className="h-3 w-3" />
+                            Preview / Print
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       ) : (
         <div className="rounded-xl border border-slate-200 bg-[#F1F5F9] p-5 print:m-0 print:border-none print:bg-white print:p-0">
