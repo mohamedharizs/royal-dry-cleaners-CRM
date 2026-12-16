@@ -74,7 +74,15 @@ function getWeekStartISO(isoToday: string): string {
   return `${yy}-${mm}-${dd}`;
 }
 
-export const DashboardPage: React.FC = () => {
+interface DashboardPageProps {
+  refreshTrigger?: number;
+  onBillUpdated?: () => void;
+}
+
+export const DashboardPage: React.FC<DashboardPageProps> = ({
+  refreshTrigger = 0,
+  onBillUpdated,
+}) => {
   const today = getTodayISO();
   const monthBounds = useMemo(() => getMonthBoundsISO(today), [today]);
 
@@ -99,7 +107,7 @@ export const DashboardPage: React.FC = () => {
 
   useEffect(() => {
     loadBills();
-  }, [loadBills]);
+  }, [loadBills, refreshTrigger]);
 
   const applyPreset = (next: Exclude<DatePreset, 'custom'>) => {
     setPreset(next);
@@ -145,6 +153,7 @@ export const DashboardPage: React.FC = () => {
         setBills((prev) =>
           prev.map((b) => (b.bill_no === bill.bill_no ? updated : b))
         );
+        onBillUpdated?.();
       }
     } finally {
       setBusyBillNo(null);
@@ -200,14 +209,18 @@ export const DashboardPage: React.FC = () => {
     let parsedItemPieces = 0;
 
     for (const b of filteredBills) {
+      const effectiveCollected =
+        b.status === 'Delivered' ? b.net_amount : b.advance;
+      const effectiveBalance = b.status === 'Delivered' ? 0 : b.balance;
+
       totalRevenue += b.net_amount;
-      totalCollected += b.advance;
-      totalPendingBalance += b.balance;
-      if (b.balance > 0) pendingBillsCount += 1;
+      totalCollected += effectiveCollected;
+      totalPendingBalance += effectiveBalance;
+      if (effectiveBalance > 0) pendingBillsCount += 1;
       totalPieces += b.total_qty;
 
       const mode: PaymentMode = b.payment_mode || 'Cash';
-      paymentSplit[mode] = (paymentSplit[mode] || 0) + b.advance;
+      paymentSplit[mode] = (paymentSplit[mode] || 0) + effectiveCollected;
 
       statusCounts[b.status] = (statusCounts[b.status] || 0) + 1;
 

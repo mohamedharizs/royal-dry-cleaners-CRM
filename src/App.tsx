@@ -432,7 +432,15 @@ export function App() {
               }}
             />
           )}
-          {activeTab === 'dashboard' && <DashboardPage />}
+          {activeTab === 'dashboard' && (
+            <DashboardPage
+              refreshTrigger={crmRefreshTrigger}
+              onBillUpdated={() => {
+                setPendingCount(getPendingSyncCount());
+                setCrmRefreshTrigger((n) => n + 1);
+              }}
+            />
+          )}
           {activeTab === 'settings' && (
             <SettingsPage
               status={connStatus}

@@ -37,6 +37,7 @@ export interface Bill {
   balance: number;
   status: OrderStatus;
   payment_mode?: PaymentMode;
+  delivered_at?: string | null;
   pdf_url?: string | null;
   whatsapp_sent?: boolean;
   created_at: string;

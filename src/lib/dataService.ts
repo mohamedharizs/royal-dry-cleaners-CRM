@@ -16,6 +16,57 @@ const LS_CUSTOMERS_KEY = 'rdc_demo_customers';
 const LS_BILLS_KEY = 'rdc_demo_bills';
 const LS_PENDING_SYNC_KEY = 'rdc_pending_sync_queue';
 const LS_PAYMENT_MODES_KEY = 'rdc_payment_modes';
+const LS_PRE_DELIVERY_BALANCES_KEY = 'rdc_pre_delivery_balances';
+
+interface PreDeliverySnapshot {
+  advance: number;
+  balance: number;
+}
+
+function readPreDeliveryMap(): Record<string, PreDeliverySnapshot> {
+  try {
+    const raw = window.localStorage.getItem(LS_PRE_DELIVERY_BALANCES_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, PreDeliverySnapshot>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function savePreDeliverySnapshot(
+  billNo: number,
+  advance: number,
+  balance: number
+): void {
+  try {
+    const map = readPreDeliveryMap();
+    if (!map[String(billNo)]) {
+      map[String(billNo)] = { advance, balance };
+      window.localStorage.setItem(
+        LS_PRE_DELIVERY_BALANCES_KEY,
+        JSON.stringify(map)
+      );
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function popPreDeliverySnapshot(billNo: number): PreDeliverySnapshot | null {
+  try {
+    const map = readPreDeliveryMap();
+    const snap = map[String(billNo)] || null;
+    if (snap) {
+      delete map[String(billNo)];
+      window.localStorage.setItem(
+        LS_PRE_DELIVERY_BALANCES_KEY,
+        JSON.stringify(map)
+      );
+    }
+    return snap;
+  } catch {
+    return null;
+  }
+}
 
 function readPaymentModesMap(): Record<string, PaymentMode> {
   try {
@@ -68,6 +119,8 @@ export interface PendingSyncItem {
   localBillNo: number;
   input?: SaveBillInput;
   status?: OrderStatus;
+  advance?: number;
+  balance?: number;
   createdAt: string;
 }
 
@@ -89,10 +142,27 @@ function writeLocalCustomers(customers: Customer[]): void {
   window.localStorage.setItem(LS_CUSTOMERS_KEY, JSON.stringify(customers));
 }
 
+function applyDeliveredSettlement(bill: Bill): Bill {
+  if (bill.status === 'Delivered' && (bill.balance > 0 || bill.advance < bill.net_amount)) {
+    return {
+      ...bill,
+      advance: bill.net_amount,
+      balance: 0,
+      payment_mode: bill.payment_mode || 'Cash',
+    };
+  }
+  return {
+    ...bill,
+    payment_mode: bill.payment_mode || 'Cash',
+  };
+}
+
 function readLocalBills(): Bill[] {
   try {
     const raw = window.localStorage.getItem(LS_BILLS_KEY);
-    return raw ? (JSON.parse(raw) as Bill[]) : [];
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as Bill[];
+    return parsed.map((b) => applyDeliveredSettlement(b));
   } catch {
     return [];
   }
@@ -134,7 +204,12 @@ function normalizeBillRow(row: Record<string, unknown>): Bill {
   const billNo = Number(row.bill_no);
   const paymentModes = readPaymentModesMap();
   const rowMode = row.payment_mode as PaymentMode | undefined;
-  return {
+  const status = (row.status as OrderStatus) || 'Received';
+  const netAmount = Number(row.net_amount || 0);
+  const rawAdvance = Number(row.advance || 0);
+  const rawBalance = Number(row.balance || 0);
+
+  return applyDeliveredSettlement({
     bill_no: billNo,
     customer_id: String(row.customer_id || ''),
     customer_name: String(row.customer_name || ''),
@@ -146,15 +221,15 @@ function normalizeBillRow(row: Record<string, unknown>): Bill {
     sub_total: Number(row.sub_total || 0),
     additional_charges: Number(row.additional_charges || 0),
     discount: Number(row.discount || 0),
-    net_amount: Number(row.net_amount || 0),
-    advance: Number(row.advance || 0),
-    balance: Number(row.balance || 0),
-    status: (row.status as OrderStatus) || 'Received',
+    net_amount: netAmount,
+    advance: rawAdvance,
+    balance: rawBalance,
+    status,
     payment_mode: rowMode || paymentModes[String(billNo)] || 'Cash',
     pdf_url: row.pdf_url ? String(row.pdf_url) : null,
     whatsapp_sent: Boolean(row.whatsapp_sent),
     created_at: String(row.created_at || ''),
-  };
+  });
 }
 
 export async function testConnection(): Promise<ConnectionStatus> {
@@ -737,7 +812,19 @@ export async function fetchAllBills(): Promise<Bill[]> {
         .select('*')
         .order('bill_no', { ascending: false });
       if (!error && data) {
-        const list = data.map((r) => normalizeBillRow(r as Record<string, unknown>));
+        const rawRows = data as Record<string, unknown>[];
+        const list = rawRows.map((r) => normalizeBillRow(r));
+        // Heal any already-delivered bills in Supabase that still have balance > 0
+        for (const r of rawRows) {
+          if (r.status === 'Delivered' && Number(r.balance || 0) > 0) {
+            const billNo = Number(r.bill_no);
+            const net = Number(r.net_amount || 0);
+            void client
+              .from('bills')
+              .update({ advance: net, balance: 0 })
+              .eq('bill_no', billNo);
+          }
+        }
         writeLocalBills(list);
         return list;
       }
@@ -753,32 +840,111 @@ export async function updateBillStatus(
   status: OrderStatus
 ): Promise<Bill | null> {
   const client = getSupabaseClient();
+  const localBills = readLocalBills();
+  const localBill = localBills.find((b) => b.bill_no === billNo) || null;
+
+  let nextAdvance: number | undefined;
+  let nextBalance: number | undefined;
+  let deliveredAt: string | null | undefined;
+
   if (client && isBrowserOnline()) {
     try {
-      const { data, error } = await client
+      const { data: existing, error: fetchErr } = await client
         .from('bills')
-        .update({ status })
+        .select('status, net_amount, advance, balance')
         .eq('bill_no', billNo)
-        .select()
         .single();
-      if (!error && data) {
-        const updated = normalizeBillRow(data as Record<string, unknown>);
-        const cached = readLocalBills();
-        writeLocalBills(
-          cached.map((b) => (b.bill_no === billNo ? updated : b))
-        );
-        return updated;
+
+      if (!fetchErr && existing) {
+        const prevStatus = (existing.status as OrderStatus) || 'Received';
+        const net = Number(existing.net_amount || 0);
+        const prevAdv = Number(existing.advance || 0);
+        const prevBal = Number(existing.balance || 0);
+
+        if (status === 'Delivered') {
+          if (prevStatus !== 'Delivered') {
+            savePreDeliverySnapshot(billNo, prevAdv, prevBal);
+          }
+          nextAdvance = net;
+          nextBalance = 0;
+          deliveredAt = new Date().toISOString();
+        } else if (prevStatus === 'Delivered') {
+          const snap = popPreDeliverySnapshot(billNo);
+          if (snap) {
+            nextAdvance = snap.advance;
+            nextBalance = Math.max(0, net - snap.advance);
+          } else {
+            nextAdvance = prevAdv;
+            nextBalance = Math.max(0, net - prevAdv);
+          }
+          deliveredAt = null;
+        }
+
+        const updatePayload: Record<string, unknown> = { status };
+        if (nextAdvance !== undefined && nextBalance !== undefined) {
+          updatePayload.advance = nextAdvance;
+          updatePayload.balance = nextBalance;
+        }
+
+        const { data, error } = await client
+          .from('bills')
+          .update(updatePayload)
+          .eq('bill_no', billNo)
+          .select()
+          .single();
+
+        if (!error && data) {
+          const updated = normalizeBillRow(data as Record<string, unknown>);
+          updated.delivered_at = deliveredAt ?? null;
+          const cached = readLocalBills();
+          writeLocalBills(
+            cached.map((b) => (b.bill_no === billNo ? updated : b))
+          );
+          return updated;
+        }
       }
     } catch {
-      // fallback
+      // fallback to local + offline queue
     }
   }
 
-  const bills = readLocalBills();
-  const idx = bills.findIndex((b) => b.bill_no === billNo);
-  if (idx === -1) return null;
-  bills[idx] = { ...bills[idx], status };
-  writeLocalBills(bills);
+  if (!localBill) return null;
+
+  const net = localBill.net_amount;
+  if (status === 'Delivered') {
+    if (localBill.status !== 'Delivered') {
+      savePreDeliverySnapshot(billNo, localBill.advance, localBill.balance);
+    }
+    nextAdvance = net;
+    nextBalance = 0;
+    deliveredAt = new Date().toISOString();
+  } else if (localBill.status === 'Delivered') {
+    const snap = popPreDeliverySnapshot(billNo);
+    if (snap) {
+      nextAdvance = snap.advance;
+      nextBalance = Math.max(0, net - snap.advance);
+    } else {
+      nextAdvance = localBill.advance;
+      nextBalance = Math.max(0, net - localBill.advance);
+    }
+    deliveredAt = null;
+  } else {
+    nextAdvance = localBill.advance;
+    nextBalance = localBill.balance;
+    deliveredAt = localBill.delivered_at ?? null;
+  }
+
+  const updatedLocal: Bill = {
+    ...localBill,
+    status,
+    advance: nextAdvance,
+    balance: nextBalance,
+    delivered_at: deliveredAt,
+  };
+
+  writeLocalBills(
+    localBills.map((b) => (b.bill_no === billNo ? updatedLocal : b))
+  );
 
   if (client) {
     const queue = readPendingSyncQueue().filter(
@@ -790,12 +956,14 @@ export async function updateBillStatus(
       billNo,
       localBillNo: billNo,
       status,
+      advance: nextAdvance,
+      balance: nextBalance,
       createdAt: new Date().toISOString(),
     });
     writePendingSyncQueue(queue);
   }
 
-  return bills[idx];
+  return updatedLocal;
 }
 
 export async function settleBillBalance(billNo: number): Promise<Bill | null> {
@@ -966,9 +1134,14 @@ export async function syncPendingBills(
     for (const item of queue) {
       try {
         if (item.type === 'status' && item.billNo && item.status) {
+          const statusPayload: Record<string, unknown> = { status: item.status };
+          if (item.advance !== undefined && item.balance !== undefined) {
+            statusPayload.advance = item.advance;
+            statusPayload.balance = item.balance;
+          }
           const { data, error } = await client
             .from('bills')
-            .update({ status: item.status })
+            .update(statusPayload)
             .eq('bill_no', item.billNo)
             .select()
             .single();
