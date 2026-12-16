@@ -19,11 +19,9 @@ import { fetchBillByNo } from '../lib/dataService';
 import type { Bill } from '../types';
 import { formatBillNo, formatDateDDMMYYYY, formatMoney } from '../utils/format';
 import {
-  downloadBlob,
   generateA6ReceiptPdf,
-  generateA6ReceiptPdfBlob,
 } from '../utils/pdfExport';
-import { buildWhatsAppBillUrl } from '../utils/whatsapp';
+import { buildWhatsAppBillUrl, openWhatsAppUrl } from '../utils/whatsapp';
 
 type PrintPagesMode = 'front' | 'both';
 
@@ -49,7 +47,6 @@ export const PrintPreviewPage: React.FC<PrintPreviewPageProps> = ({
   const [loading, setLoading] = useState<boolean>(Boolean(initialBillNo));
   const [lookupError, setLookupError] = useState<string>('');
   const [downloading, setDownloading] = useState<boolean>(false);
-  const [sharing, setSharing] = useState<boolean>(false);
   const [printMode, setPrintMode] = useState<PrintPagesMode>('front');
 
   const billNoInputRef = useRef<HTMLInputElement>(null);
@@ -160,57 +157,30 @@ export const PrintPreviewPage: React.FC<PrintPreviewPageProps> = ({
     }
   };
 
-  // Always shares complete 2-page A6 PDF via Web Share API or falls back to PDF download + WhatsApp Web
-  const handleSharePdf = async () => {
-    if (!bill || !previewData) return;
-    setSharing(true);
-    try {
-      const { blob } = await generateA6ReceiptPdfBlob(previewData);
-      const shareFilename = `Bill_${formatBillNo(bill.bill_no)}.pdf`;
-      const pdfFile = new File([blob], shareFilename, {
-        type: 'application/pdf',
-      });
+  // Direct synchronous WhatsApp redirect so mobile Safari/Chrome popup blockers never block it
+  const handleShareWhatsApp = () => {
+    if (!bill) return;
+    const whatsappUrl = buildWhatsAppBillUrl({
+      phone: bill.customer_phone,
+      customerName: bill.customer_name,
+      billNo: bill.bill_no,
+      bookingDate: bill.booking_date,
+      dueDate: bill.due_date,
+      items: bill.items,
+      totalPieces: bill.total_qty,
+      netAmount: bill.net_amount,
+      advance: bill.advance,
+      balance: bill.balance,
+      pdfUrl: bill.pdf_url,
+    });
 
-      const canShareFile =
-        typeof navigator !== 'undefined' &&
-        typeof navigator.share === 'function' &&
-        typeof navigator.canShare === 'function' &&
-        navigator.canShare({ files: [pdfFile] });
-
-      if (canShareFile) {
-        try {
-          await navigator.share({
-            title: `Royal Dry Cleaners — Bill #${formatBillNo(bill.bill_no)}`,
-            text: `Bill #${formatBillNo(bill.bill_no)} for ${
-              bill.customer_name
-            } • Net ₹${formatMoney(bill.net_amount)}`,
-            files: [pdfFile],
-          });
-          return;
-        } catch (err) {
-          if (err instanceof Error && err.name === 'AbortError') {
-            return;
-          }
-          // Fall through to download + WhatsApp fallback
-        }
-      }
-
-      downloadBlob(blob, shareFilename);
-      const waUrl = buildWhatsAppBillUrl({
-        phone: bill.customer_phone,
-        customerName: bill.customer_name,
-        billNo: bill.bill_no,
-        totalPieces: bill.total_qty,
-        netAmount: bill.net_amount,
-        advance: bill.advance,
-        balance: bill.balance,
-        dueDate: bill.due_date,
-        pdfUrl: bill.pdf_url,
-      });
-      window.open(waUrl, '_blank', 'noopener,noreferrer');
-    } finally {
-      setSharing(false);
+    if (!whatsappUrl) {
+      setLookupError('Customer phone number is missing or invalid.');
+      return;
     }
+
+    setLookupError('');
+    openWhatsAppUrl(whatsappUrl);
   };
 
   return (
@@ -339,13 +309,13 @@ export const PrintPreviewPage: React.FC<PrintPreviewPageProps> = ({
 
             <button
               type="button"
-              disabled={!previewData || sharing}
-              onClick={handleSharePdf}
-              title="Shares complete 2-page A6 PDF (Front + Back)"
+              disabled={!bill}
+              onClick={handleShareWhatsApp}
+              title="Open customer's WhatsApp chat with pre-filled bill summary"
               className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-emerald-300 bg-[#ECFDF5] px-3 text-xs font-bold text-[#15803D] hover:bg-emerald-100 disabled:opacity-50"
             >
               <Share2 className="h-3.5 w-3.5" />
-              {sharing ? 'Preparing...' : 'Share PDF'}
+              Share Bill
             </button>
 
             <button
