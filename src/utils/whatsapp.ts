@@ -1,5 +1,10 @@
 import type { BillItem, OrderStatus } from '../types';
-import { formatBillNo, formatDateDDMMYYYY, formatMoney } from './format';
+import {
+  formatBillNo,
+  formatDateDDMMYYYY,
+  formatMoney,
+  formatPlainNumber,
+} from './format';
 
 const FALLBACK_PUBLIC_ORIGIN = 'https://royal-dry-cleaners-crm.vercel.app';
 
@@ -69,10 +74,12 @@ export function buildWhatsAppBillUrl(params: WhatsAppBillMessageParams): string 
   if (params.items && params.items.length > 0) {
     lines.push(``);
     for (const item of params.items) {
+      const clothLabel = item.clothName.trim().toUpperCase();
       lines.push(
-        `${item.qty} x ${item.clothName} [${item.serviceCode}] - ₹${formatMoney(item.amount)}`
+        `${clothLabel} [${item.serviceCode}] = ${item.qty} x ${formatPlainNumber(item.rate)}rs = ${formatPlainNumber(item.amount)}rs`
       );
     }
+    lines.push(``);
   }
 
   lines.push(``);
