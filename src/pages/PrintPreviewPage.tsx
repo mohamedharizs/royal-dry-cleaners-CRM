@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import html2canvas from 'html2canvas';
 import {
+  AlertCircle,
   CheckCircle2,
   Clock,
   Edit3,
@@ -28,7 +28,11 @@ import {
 import type { Bill } from '../types';
 import { formatBillNo, formatDateDDMMYYYY, formatMoney } from '../utils/format';
 import { generateA6ReceiptPdf } from '../utils/pdfExport';
-import { buildWhatsAppBillUrl, openWhatsAppUrl } from '../utils/whatsapp';
+import {
+  buildPublicBillUrl,
+  buildWhatsAppBillUrl,
+  openWhatsAppUrl,
+} from '../utils/whatsapp';
 
 type PrintPagesMode = 'front' | 'both';
 type ListFilter = 'all' | 'pending' | 'delivered';
@@ -63,6 +67,13 @@ export const PrintPreviewPage: React.FC<PrintPreviewPageProps> = ({
   const [downloading, setDownloading] = useState<boolean>(false);
   const [busyStatusBillNo, setBusyStatusBillNo] = useState<number | null>(null);
   const [printMode, setPrintMode] = useState<PrintPagesMode>('front');
+  const [errorToast, setErrorToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!errorToast) return;
+    const timer = window.setTimeout(() => setErrorToast(null), 4000);
+    return () => window.clearTimeout(timer);
+  }, [errorToast]);
 
   const billNoInputRef = useRef<HTMLInputElement>(null);
 
@@ -246,20 +257,6 @@ export const PrintPreviewPage: React.FC<PrintPreviewPageProps> = ({
     }
   };
 
-  const captureBillImageBlob = async (): Promise<Blob | null> => {
-    const el = document.getElementById('printable-receipt-area');
-    if (!el) return null;
-    const canvas = await html2canvas(el, {
-      scale: 2,
-      useCORS: true,
-      backgroundColor: '#ffffff',
-      logging: false,
-    });
-    return new Promise((resolve) => {
-      canvas.toBlob((blob) => resolve(blob), 'image/png');
-    });
-  };
-
   const handleShareWhatsApp = () => {
     if (!bill) return;
     const whatsappUrl = buildWhatsAppBillUrl({
@@ -274,37 +271,16 @@ export const PrintPreviewPage: React.FC<PrintPreviewPageProps> = ({
       advance: bill.advance,
       balance: bill.balance,
       deliveryStatus: bill.status,
-      pdfUrl: bill.pdf_url,
+      billUrl: buildPublicBillUrl(bill.bill_no),
     });
 
     if (!whatsappUrl) {
-      setLookupError('Valid customer phone number required to open WhatsApp');
+      setErrorToast('Valid customer phone number required to open WhatsApp');
       return;
     }
 
+    setErrorToast(null);
     setLookupError('');
-
-    // Background desktop image clipboard copy (silent try/catch so it never blocks redirect)
-    if (
-      typeof navigator !== 'undefined' &&
-      navigator.maxTouchPoints === 0 &&
-      typeof navigator.clipboard?.write === 'function' &&
-      typeof ClipboardItem !== 'undefined'
-    ) {
-      void (async () => {
-        try {
-          const blob = await captureBillImageBlob();
-          if (blob) {
-            await navigator.clipboard.write([
-              new ClipboardItem({ 'image/png': blob }),
-            ]);
-          }
-        } catch {
-          // Silently ignore clipboard restrictions
-        }
-      })();
-    }
-
     openWhatsAppUrl(whatsappUrl);
   };
 
@@ -325,6 +301,25 @@ export const PrintPreviewPage: React.FC<PrintPreviewPageProps> = ({
               <X className="h-3.5 w-3.5" />
             </button>
           )}
+        </div>
+      )}
+
+      {/* Top-Right Error Toast */}
+      {errorToast && (
+        <div
+          role="alert"
+          className="fixed right-4 top-16 z-50 flex items-center gap-2.5 rounded-xl border border-rose-300 bg-rose-50 px-4 py-2.5 text-xs font-bold text-rose-800 shadow-lg print:hidden dark:border-rose-400/30 dark:bg-[#17181C] dark:text-[#FCA5A5]"
+        >
+          <AlertCircle className="h-4 w-4 shrink-0 text-rose-600 dark:text-[#FCA5A5]" />
+          <span>{errorToast}</span>
+          <button
+            type="button"
+            onClick={() => setErrorToast(null)}
+            className="ml-1 rounded p-0.5 text-rose-700 hover:bg-rose-200/60 dark:text-[#FCA5A5] dark:hover:bg-white/10"
+            aria-label="Dismiss error notification"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
         </div>
       )}
 

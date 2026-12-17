@@ -27,6 +27,7 @@ import { CustomersPage } from './pages/CustomersPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { NewBillPage } from './pages/NewBillPage';
 import { PrintPreviewPage } from './pages/PrintPreviewPage';
+import { PublicBillPage } from './pages/PublicBillPage';
 import { SettingsPage } from './pages/SettingsPage';
 import type { Bill } from './types';
 import { formatBillNo } from './utils/format';
@@ -76,7 +77,7 @@ const NAV_ITEMS: {
   },
 ];
 
-export function App() {
+function PosApp() {
   const { theme, toggleTheme } = useTheme();
   const [activeTab, setActiveTab] = useState<NavTab>('new-bill');
   const [globalSearch, setGlobalSearch] = useState('');
@@ -541,6 +542,19 @@ export function App() {
       </nav>
     </div>
   );
+}
+
+export function App() {
+  const publicBillMatch =
+    typeof window !== 'undefined'
+      ? window.location.pathname.match(/^\/bill\/(\d+)\/?$/i)
+      : null;
+
+  if (publicBillMatch) {
+    return <PublicBillPage billNumber={Number(publicBillMatch[1])} />;
+  }
+
+  return <PosApp />;
 }
 
 export default App;
