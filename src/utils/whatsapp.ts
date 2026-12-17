@@ -1,5 +1,5 @@
 import type { BillItem, OrderStatus } from '../types';
-import { formatBillNo, formatMoney } from './format';
+import { formatBillNo, formatDateDDMMYYYY, formatMoney } from './format';
 
 const FALLBACK_PUBLIC_ORIGIN = 'https://royal-dry-cleaners-crm.vercel.app';
 
@@ -39,15 +39,15 @@ export interface WhatsAppBillMessageParams {
   customerName: string;
   billNo: number;
   bookingDate?: string; // YYYY-MM-DD
-  dueDate?: string; // YYYY-MM-DD
+  dueDate: string; // YYYY-MM-DD
   items?: BillItem[];
   totalPieces: number;
   netAmount: number;
   advance: number;
   balance: number;
   deliveryStatus?: OrderStatus;
-  billUrl?: string | null;
   pdfUrl?: string | null;
+  billUrl?: string | null;
 }
 
 export function buildWhatsAppBillUrl(params: WhatsAppBillMessageParams): string {
@@ -55,20 +55,41 @@ export function buildWhatsAppBillUrl(params: WhatsAppBillMessageParams): string 
   if (!formattedPhone) return '';
 
   const customerLabel = params.customerName.trim().toUpperCase() || 'Customer';
-  const statusSuffix = params.deliveryStatus ? ` (${params.deliveryStatus})` : '';
-  const billLink =
-    params.billUrl?.trim() ||
-    params.pdfUrl?.trim() ||
-    buildPublicBillUrl(params.billNo);
+  const dateLine = params.bookingDate
+    ? `Booking: ${formatDateDDMMYYYY(params.bookingDate)} | Due: ${formatDateDDMMYYYY(params.dueDate)}`
+    : `Due: ${formatDateDDMMYYYY(params.dueDate)}`;
 
   const lines: string[] = [
     `*ROYAL DRY CLEANERS*`,
     `Bill No: #${formatBillNo(params.billNo)}`,
     `Customer: ${customerLabel}`,
-    `Total Pieces: ${params.totalPieces} | Net Amount: ₹${formatMoney(params.netAmount)}`,
-    `Advance: ₹${formatMoney(params.advance)} | Balance: ₹${formatMoney(params.balance)}${statusSuffix}`,
-    `View / Download Bill: ${billLink}`,
+    dateLine,
   ];
+
+  if (params.items && params.items.length > 0) {
+    lines.push(``);
+    for (const item of params.items) {
+      lines.push(
+        `${item.qty} x ${item.clothName} [${item.serviceCode}] - ₹${formatMoney(item.amount)}`
+      );
+    }
+  }
+
+  lines.push(``);
+  lines.push(`Total Pieces: ${params.totalPieces}`);
+  lines.push(
+    `Net Amount: ₹${formatMoney(params.netAmount)} | Advance: ₹${formatMoney(params.advance)} | Balance: ₹${formatMoney(params.balance)}`
+  );
+
+  if (params.deliveryStatus) {
+    lines.push(`Status: ${params.deliveryStatus}`);
+  }
+
+  if (params.pdfUrl) {
+    lines.push(`Receipt PDF: ${params.pdfUrl}`);
+  } else if (params.billUrl) {
+    lines.push(`View / Download Bill: ${params.billUrl}`);
+  }
 
   return `https://wa.me/${formattedPhone}?text=${encodeURIComponent(lines.join('\n'))}`;
 }

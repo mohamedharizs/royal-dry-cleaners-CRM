@@ -24,13 +24,18 @@ import {
   fetchAllBills,
   fetchBillByNo,
   updateBillStatus,
+  uploadBillPdfAndSaveUrl,
 } from '../lib/dataService';
 import type { Bill } from '../types';
 import { formatBillNo, formatDateDDMMYYYY, formatMoney } from '../utils/format';
-import { generateA6ReceiptPdf } from '../utils/pdfExport';
+import {
+  generateA6ReceiptPdf,
+  generateA6ReceiptPdfBlob,
+} from '../utils/pdfExport';
 import {
   buildPublicBillUrl,
   buildWhatsAppBillUrl,
+  formatWhatsAppPhone,
   openWhatsAppUrl,
 } from '../utils/whatsapp';
 
@@ -65,6 +70,7 @@ export const PrintPreviewPage: React.FC<PrintPreviewPageProps> = ({
   const [loading, setLoading] = useState<boolean>(Boolean(initialBillNo));
   const [lookupError, setLookupError] = useState<string>('');
   const [downloading, setDownloading] = useState<boolean>(false);
+  const [sharing, setSharing] = useState<boolean>(false);
   const [busyStatusBillNo, setBusyStatusBillNo] = useState<number | null>(null);
   const [printMode, setPrintMode] = useState<PrintPagesMode>('front');
   const [errorToast, setErrorToast] = useState<string | null>(null);
@@ -257,31 +263,94 @@ export const PrintPreviewPage: React.FC<PrintPreviewPageProps> = ({
     }
   };
 
-  const handleShareWhatsApp = () => {
-    if (!bill) return;
-    const whatsappUrl = buildWhatsAppBillUrl({
-      phone: bill.customer_phone,
-      customerName: bill.customer_name,
-      billNo: bill.bill_no,
-      bookingDate: bill.booking_date,
-      dueDate: bill.due_date,
-      items: bill.items,
-      totalPieces: bill.total_qty,
-      netAmount: bill.net_amount,
-      advance: bill.advance,
-      balance: bill.balance,
-      deliveryStatus: bill.status,
-      billUrl: buildPublicBillUrl(bill.bill_no),
-    });
+  const handleShareWhatsApp = async () => {
+    if (!bill || !previewData) return;
 
-    if (!whatsappUrl) {
+    if (!formatWhatsAppPhone(bill.customer_phone)) {
       setErrorToast('Valid customer phone number required to open WhatsApp');
       return;
     }
 
     setErrorToast(null);
     setLookupError('');
-    openWhatsAppUrl(whatsappUrl);
+
+    if (bill.pdf_url) {
+      const whatsappUrl = buildWhatsAppBillUrl({
+        phone: bill.customer_phone,
+        customerName: bill.customer_name,
+        billNo: bill.bill_no,
+        bookingDate: bill.booking_date,
+        dueDate: bill.due_date,
+        items: bill.items,
+        totalPieces: bill.total_qty,
+        netAmount: bill.net_amount,
+        advance: bill.advance,
+        balance: bill.balance,
+        deliveryStatus: bill.status,
+        pdfUrl: bill.pdf_url,
+      });
+      openWhatsAppUrl(whatsappUrl);
+      return;
+    }
+
+    const isMobileOrTablet =
+      typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0;
+    const popup = !isMobileOrTablet ? window.open('', '_blank') : null;
+    if (popup) {
+      popup.opener = null;
+    }
+
+    setSharing(true);
+    try {
+      const { blob, filename } = await generateA6ReceiptPdfBlob(previewData);
+      const { pdfUrl } = await uploadBillPdfAndSaveUrl(
+        bill.bill_no,
+        blob,
+        filename
+      );
+
+      if (pdfUrl) {
+        setBill((prev) =>
+          prev && prev.bill_no === bill.bill_no
+            ? { ...prev, pdf_url: pdfUrl }
+            : prev
+        );
+        setBillsList((prev) =>
+          prev.map((b) =>
+            b.bill_no === bill.bill_no ? { ...b, pdf_url: pdfUrl } : b
+          )
+        );
+      }
+
+      const whatsappUrl = buildWhatsAppBillUrl({
+        phone: bill.customer_phone,
+        customerName: bill.customer_name,
+        billNo: bill.bill_no,
+        bookingDate: bill.booking_date,
+        dueDate: bill.due_date,
+        items: bill.items,
+        totalPieces: bill.total_qty,
+        netAmount: bill.net_amount,
+        advance: bill.advance,
+        balance: bill.balance,
+        deliveryStatus: bill.status,
+        pdfUrl,
+        billUrl: pdfUrl ? null : buildPublicBillUrl(bill.bill_no),
+      });
+
+      if (popup && !popup.closed) {
+        popup.location.href = whatsappUrl;
+      } else {
+        openWhatsAppUrl(whatsappUrl);
+      }
+    } catch {
+      if (popup && !popup.closed) {
+        popup.close();
+      }
+      setErrorToast('Unable to prepare receipt PDF for WhatsApp.');
+    } finally {
+      setSharing(false);
+    }
   };
 
   return (
@@ -470,13 +539,13 @@ export const PrintPreviewPage: React.FC<PrintPreviewPageProps> = ({
 
             <button
               type="button"
-              disabled={!bill}
+              disabled={!bill || sharing}
               onClick={handleShareWhatsApp}
-              title="Open customer's WhatsApp chat with pre-filled bill summary"
+              title="Upload receipt PDF and open customer's WhatsApp chat"
               className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-emerald-300 bg-[#ECFDF5] px-3 text-xs font-bold text-[#15803D] hover:bg-emerald-100 disabled:opacity-50 dark:border-emerald-400/30 dark:bg-emerald-500/15 dark:text-[#86EFAC]"
             >
               <Share2 className="h-3.5 w-3.5" />
-              Share Bill
+              {sharing ? 'Preparing...' : 'Share Bill'}
             </button>
 
             <button
