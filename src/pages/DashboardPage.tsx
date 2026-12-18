@@ -87,11 +87,13 @@ function getWeekStartISO(isoToday: string): string {
 }
 
 interface DashboardPageProps {
+  currentUser?: string;
   refreshTrigger?: number;
   onBillUpdated?: () => void;
 }
 
 export const DashboardPage: React.FC<DashboardPageProps> = ({
+  currentUser,
   refreshTrigger = 0,
   onBillUpdated,
 }) => {
@@ -433,7 +435,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
           <div>
             <h2 className="text-lg font-extrabold tracking-tight text-slate-900 dark:text-[#F9FAFB]">
-              Hello, Royal Dry Cleaners!
+              Hello, {currentUser || 'Royal Dry Cleaners'}!
             </h2>
             <p className="mt-0.5 flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-[#9CA3AF]">
               <Calendar className="h-3.5 w-3.5 text-[#3B82F6] dark:text-[#7DD3FC]" />

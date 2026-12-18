@@ -5,6 +5,7 @@ import {
   HardDrive,
   Info,
   LayoutDashboard,
+  LogOut,
   Moon,
   Phone,
   Printer,
@@ -12,6 +13,7 @@ import {
   RefreshCw,
   Search,
   Sun,
+  User,
   Users,
   WifiOff,
 } from 'lucide-react';
@@ -25,11 +27,18 @@ import {
 } from './lib/dataService';
 import { CustomersPage } from './pages/CustomersPage';
 import { DashboardPage } from './pages/DashboardPage';
+import { LoginPage } from './pages/LoginPage';
 import { NewBillPage } from './pages/NewBillPage';
 import { PrintPreviewPage } from './pages/PrintPreviewPage';
 import { PublicBillPage } from './pages/PublicBillPage';
 import { SettingsPage } from './pages/SettingsPage';
 import type { Bill } from './types';
+import {
+  getAuthSession,
+  logoutUser,
+  type AllowedUser,
+  type AuthSession,
+} from './utils/auth';
 import { formatBillNo } from './utils/format';
 
 type NavTab =
@@ -77,7 +86,13 @@ const NAV_ITEMS: {
   },
 ];
 
-function PosApp() {
+function PosApp({
+  currentUser,
+  onLogout,
+}: {
+  currentUser: AllowedUser;
+  onLogout: () => void;
+}) {
   const { theme, toggleTheme } = useTheme();
   const [activeTab, setActiveTab] = useState<NavTab>('new-bill');
   const [globalSearch, setGlobalSearch] = useState('');
@@ -415,6 +430,21 @@ function PosApp() {
             </div>
 
             {renderStatusBadge()}
+
+            {/* Signed-in Staff Pill + Logout */}
+            <div className="inline-flex h-8 items-center gap-1 rounded-full border border-slate-200 bg-slate-50 pl-2.5 pr-1 text-xs font-semibold text-slate-700 dark:border-white/10 dark:bg-[#0D0E11] dark:text-[#F9FAFB]">
+              <User className="h-3.5 w-3.5 text-[#16A34A] dark:text-[#86EFAC]" />
+              <span className="hidden sm:inline">{currentUser}</span>
+              <button
+                type="button"
+                onClick={onLogout}
+                title={`Sign out (${currentUser})`}
+                aria-label={`Sign out (${currentUser})`}
+                className="ml-0.5 inline-flex h-6 w-6 items-center justify-center rounded-full text-slate-500 transition hover:bg-rose-100 hover:text-rose-700 dark:text-[#9CA3AF] dark:hover:bg-rose-500/20 dark:hover:text-[#FCA5A5]"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+              </button>
+            </div>
           </div>
         </header>
 
@@ -502,6 +532,7 @@ function PosApp() {
           )}
           {activeTab === 'dashboard' && (
             <DashboardPage
+              currentUser={currentUser}
               refreshTrigger={crmRefreshTrigger}
               onBillUpdated={() => {
                 setPendingCount(getPendingSyncCount());
@@ -550,11 +581,29 @@ export function App() {
       ? window.location.pathname.match(/^\/bill\/(\d+)\/?$/i)
       : null;
 
+  const [authSession, setAuthSession] = useState<AuthSession | null>(() =>
+    getAuthSession()
+  );
+
   if (publicBillMatch) {
     return <PublicBillPage billNumber={Number(publicBillMatch[1])} />;
   }
 
-  return <PosApp />;
+  if (!authSession) {
+    return (
+      <LoginPage onLoginSuccess={(session) => setAuthSession(session)} />
+    );
+  }
+
+  return (
+    <PosApp
+      currentUser={authSession.user}
+      onLogout={() => {
+        logoutUser();
+        setAuthSession(null);
+      }}
+    />
+  );
 }
 
 export default App;
