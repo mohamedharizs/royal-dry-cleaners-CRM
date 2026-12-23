@@ -270,12 +270,15 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         const amt = Number(item.amount || 0);
         parsedItemPieces += qty;
 
-        if (serviceStats[item.serviceCode]) {
-          serviceStats[item.serviceCode].qty += qty;
-          serviceStats[item.serviceCode].amount += amt;
+        const serviceKey = String(item.serviceCode || '')
+          .trim()
+          .toUpperCase() as ServiceCode;
+        if (serviceStats[serviceKey]) {
+          serviceStats[serviceKey].qty += qty;
+          serviceStats[serviceKey].amount += amt;
         }
 
-        const clothKey = (item.clothName || 'OTHER').trim().toUpperCase();
+        const clothKey = (item.clothName || 'OTHER').trim().toUpperCase() || 'OTHER';
         const prevGarment = garmentMap.get(clothKey);
         if (prevGarment) {
           prevGarment.qty += qty;

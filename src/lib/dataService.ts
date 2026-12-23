@@ -110,6 +110,7 @@ export interface SaveBillInput {
   advance: number;
   balance: number;
   paymentMode?: PaymentMode;
+  status?: OrderStatus;
 }
 
 export interface PendingSyncItem {
@@ -470,6 +471,10 @@ async function updateBillInSupabase(
       updateExistingCustomerName: true,
     });
 
+  const isDelivered = input.status === 'Delivered';
+  const effectiveAdvance = isDelivered ? input.netAmount : input.advance;
+  const effectiveBalance = isDelivered ? 0 : input.balance;
+
   const { data: updatedBill, error: billErr } = await client
     .from('bills')
     .update({
@@ -484,8 +489,9 @@ async function updateBillInSupabase(
       additional_charges: input.additionalCharges,
       discount: input.discount,
       net_amount: input.netAmount,
-      advance: input.advance,
-      balance: input.balance,
+      advance: effectiveAdvance,
+      balance: effectiveBalance,
+      ...(input.status ? { status: input.status } : {}),
     })
     .eq('bill_no', billNo)
     .select()
@@ -701,6 +707,8 @@ function updateBillLocally(
   const bills = readLocalBills();
   const idx = bills.findIndex((b) => b.bill_no === billNo);
   const existing = idx !== -1 ? bills[idx] : null;
+  const resolvedStatus = input.status || existing?.status || 'Received';
+  const isDelivered = resolvedStatus === 'Delivered';
 
   const updatedBill: Bill = {
     bill_no: billNo,
@@ -715,9 +723,9 @@ function updateBillLocally(
     additional_charges: input.additionalCharges,
     discount: input.discount,
     net_amount: input.netAmount,
-    advance: input.advance,
-    balance: input.balance,
-    status: existing?.status || 'Received',
+    advance: isDelivered ? input.netAmount : input.advance,
+    balance: isDelivered ? 0 : input.balance,
+    status: resolvedStatus,
     payment_mode: input.paymentMode || existing?.payment_mode || 'Cash',
     pdf_url: existing?.pdf_url ?? null,
     whatsapp_sent: existing?.whatsapp_sent ?? false,

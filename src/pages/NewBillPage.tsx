@@ -14,8 +14,9 @@ import {
 } from 'lucide-react';
 import { ClothNameInput } from '../components/ClothNameInput';
 import { type ReceiptPreviewData } from '../components/ReceiptCards';
-import { SERVICE_OPTIONS } from '../constants';
+import { ORDER_STATUSES, SERVICE_OPTIONS } from '../constants';
 import {
+  fetchAllBills,
   fetchAllCustomers,
   getNextBillNo,
   lookupCustomerByPhone,
@@ -24,7 +25,7 @@ import {
   updateBill,
   uploadBillPdfAndSaveUrl,
 } from '../lib/dataService';
-import type { Bill, BillItem, Customer, ServiceCode } from '../types';
+import type { Bill, BillItem, Customer, OrderStatus, ServiceCode } from '../types';
 import {
   addDaysISO,
   buildPdfFilename,
@@ -48,6 +49,29 @@ interface FormItemRow {
 }
 
 type PaymentMode = 'Cash' | 'UPI' | 'Card';
+
+const DEFAULT_GARMENTS = [
+  // Men's Wear
+  'SHIRT', 'T-SHIRT', 'PANT', 'JEANS', 'TROUSERS', 'SHORTS', 'VESHTI', 'DHOTI',
+  'LUNGI', 'VEST', 'KURTA', 'PAJAMA', 'KURTA PAJAMA', 'SHERWANI', 'COAT',
+  'BLAZER', 'SUIT (2 PCS)', 'SUIT (3 PCS)', 'WAISTCOAT', 'JACKET', 'SWEATER',
+  'HOODIE', 'TRACK PANT', 'SAFARI TOP', 'SAFARI BOTTOM', 'TIE', 'MUFFLER',
+  // Women's Wear
+  'SAREE', 'SAREE PATTU', 'SAREE SILK', 'SAREE COTTON', 'SAREE FANCY',
+  'SAREE DESIGNER', 'BLOUSE', 'BLOUSE DESIGNER', 'CHUDIDHAR', 'SALWAR',
+  'KAMEEZ', 'KURTI', 'DUPATTA', 'SHAWL', 'LEHENGA', 'CHOLI', 'SKIRT',
+  'TOP', 'FROCK', 'GOWN', 'MAXI', 'NIGHTY', 'LEGGINGS', 'PALAZZO',
+  'PAAVADAI', 'PAAVADAI PATTU', 'BURKHA', 'HIJAB', 'ABAYA',
+  // Kids' Wear
+  'KIDS SHIRT', 'KIDS PANT', 'KIDS FROCK', 'KIDS SUIT', 'UNIFORM',
+  // Home & Linen
+  'BEDSHEET DBL', 'BEDSHEET SNGL', 'BEDCOVER DBL', 'BEDCOVER SNGL',
+  'BEDSPREAD SNGL', 'BEDSPREAD DBL', 'BLANKET SINGLE', 'BLANKET DOUBLE',
+  'COMFORTER', 'QUILT', 'PILLOW CVR', 'CUSHION COVER',
+  'CURTAIN', 'SOFA COVER', 'TABLE CLOTH', 'TOWEL', 'BATHROBE', 'MAT',
+  // Accessories & Others
+  'CAP', 'SCARF', 'HANDKERCHIEF', 'SHOES', 'SOFT TOY', 'BAG',
+];
 
 function createEmptyRow(): FormItemRow {
   return {
@@ -98,6 +122,8 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({
   const [discount, setDiscount] = useState<string>('0');
   const [advance, setAdvance] = useState<string>('0');
   const [paymentMode, setPaymentMode] = useState<PaymentMode>('Cash');
+  const [deliveryStatus, setDeliveryStatus] = useState<OrderStatus>('Received');
+  const [savedGarments, setSavedGarments] = useState<string[]>([]);
 
   const [saving, setSaving] = useState<boolean>(false);
   const [retryingWa, setRetryingWa] = useState<boolean>(false);
@@ -137,6 +163,35 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({
     setAllCustomers(list);
   }, []);
 
+  const loadSavedGarments = useCallback(async () => {
+    try {
+      const bills = await fetchAllBills();
+      const unique = new Set<string>();
+      for (const b of bills) {
+        for (const item of b.items) {
+          const name = (item.clothName || '').trim().toUpperCase();
+          if (name) unique.add(name);
+        }
+      }
+      setSavedGarments(Array.from(unique));
+    } catch {
+      // ignore fetch errors for autocomplete
+    }
+  }, []);
+
+  const mergedGarments = useMemo(() => {
+    const seen = new Set<string>();
+    const merged: string[] = [];
+    for (const g of [...DEFAULT_GARMENTS, ...savedGarments]) {
+      const clean = g.trim().toUpperCase();
+      if (clean && !seen.has(clean)) {
+        seen.add(clean);
+        merged.push(clean);
+      }
+    }
+    return merged;
+  }, [savedGarments]);
+
   const performCustomerLookup = useCallback(async (phoneValue: string) => {
     const clean = sanitizePhone(phoneValue);
     if (clean.length < 10) {
@@ -168,6 +223,7 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({
 
   useEffect(() => {
     loadCustomersList();
+    loadSavedGarments();
     if (editBill) {
       setBillNo(editBill.bill_no);
       setCustomerPhone(editBill.customer_phone);
@@ -191,7 +247,8 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({
       setAdditionalCharges(String(editBill.additional_charges ?? 0));
       setDiscount(String(editBill.discount ?? 0));
       setAdvance(String(editBill.advance ?? 0));
-      setPaymentMode('Cash');
+      setPaymentMode(editBill.payment_mode || 'Cash');
+      setDeliveryStatus(editBill.status || 'Received');
       setSavedBanner(null);
       setErrorMsg('');
       return;
@@ -201,6 +258,7 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({
       loadNextBillNo();
       setCustomerPhone(prefillCustomer.phone);
       setCustomerName(prefillCustomer.name);
+      setDeliveryStatus('Received');
       performCustomerLookup(prefillCustomer.phone);
       setSavedBanner(null);
       setErrorMsg('');
@@ -208,8 +266,9 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({
     }
 
     loadNextBillNo();
+    setDeliveryStatus('Received');
     phoneRef.current?.focus();
-  }, [editBill, prefillCustomer, loadNextBillNo, loadCustomersList, performCustomerLookup, today]);
+  }, [editBill, prefillCustomer, loadNextBillNo, loadCustomersList, loadSavedGarments, performCustomerLookup, today]);
 
   const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const clean = sanitizePhone(e.target.value);
@@ -354,8 +413,9 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({
     const addl = Math.max(0, Number(additionalCharges) || 0);
     const disc = Math.max(0, Number(discount) || 0);
     const netAmount = Math.max(0, subTotal + addl - disc);
-    const adv = Math.max(0, Number(advance) || 0);
-    const balance = Math.max(0, netAmount - adv);
+    const isDelivered = deliveryStatus === 'Delivered';
+    const adv = isDelivered ? netAmount : Math.max(0, Number(advance) || 0);
+    const balance = isDelivered ? 0 : Math.max(0, netAmount - adv);
 
     return {
       totalQty,
@@ -366,7 +426,7 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({
       advance: adv,
       balance,
     };
-  }, [computedItems, additionalCharges, discount, advance]);
+  }, [computedItems, additionalCharges, discount, advance, deliveryStatus]);
 
   const previewData: ReceiptPreviewData = useMemo(
     () => ({
@@ -404,6 +464,7 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({
     setDiscount('0');
     setAdvance('0');
     setPaymentMode('Cash');
+    setDeliveryStatus('Received');
     setErrorMsg('');
     setSavedBanner(null);
     await loadNextBillNo();
@@ -450,6 +511,7 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({
         advance: totals.advance,
         balance: totals.balance,
         paymentMode,
+        status: isEditMode ? deliveryStatus : 'Received',
       };
 
       const { bill, mode } =
@@ -537,6 +599,7 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({
       });
       setBillNo(isEditMode ? bill.bill_no : bill.bill_no + 1);
       loadCustomersList();
+      loadSavedGarments();
       onBillSaved?.();
       onBillSavedAndRedirect?.(bill.bill_no, isEditMode);
     } catch (err) {
@@ -1073,6 +1136,7 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({
                           <ClothNameInput
                             value={row.clothName}
                             onChange={(val) => updateRow(row.id, { clothName: val })}
+                            suggestions={mergedGarments}
                             placeholder="Shirt, Saree..."
                             inputRef={(el) => {
                               if (el) clothRefs.current.set(row.id, el);
@@ -1327,7 +1391,8 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({
                       type="number"
                       min={0}
                       step="any"
-                      value={advance}
+                      value={deliveryStatus === 'Delivered' ? String(totals.netAmount) : advance}
+                      disabled={deliveryStatus === 'Delivered'}
                       onChange={(e) => setAdvance(e.target.value)}
                       onKeyDown={(e) => handleEnterMove(e, paymentModeRef.current)}
                       className="w-full bg-transparent px-3 text-right font-mono text-sm font-bold text-[var(--text-primary)] focus:outline-none"
@@ -1354,6 +1419,31 @@ export const NewBillPage: React.FC<NewBillPageProps> = ({
                     <option value="Card">Card</option>
                   </select>
                 </div>
+
+                {isEditMode && (
+                  <div className="flex items-center justify-between gap-4">
+                    <label className="text-xs font-semibold text-[var(--text-secondary)]">
+                      Delivery Status
+                    </label>
+                    <select
+                      value={deliveryStatus}
+                      onChange={(e) => {
+                        const nextStatus = e.target.value as OrderStatus;
+                        setDeliveryStatus(nextStatus);
+                        if (nextStatus === 'Delivered') {
+                          setAdvance(String(totals.netAmount));
+                        }
+                      }}
+                      className="pos-input h-10 w-44 px-3 text-xs font-bold"
+                    >
+                      {ORDER_STATUSES.map((st) => (
+                        <option key={st} value={st}>
+                          {st}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
 
                 <div className="flex items-center justify-between gap-4">
                   <span className="text-xs font-extrabold text-[var(--accent-amber-text)]">

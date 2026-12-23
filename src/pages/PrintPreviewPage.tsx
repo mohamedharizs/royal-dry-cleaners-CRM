@@ -779,14 +779,27 @@ export const PrintPreviewPage: React.FC<PrintPreviewPageProps> = ({
                             </button>
                           </td>
                           <td className="px-4 py-2.5 text-right">
-                            <button
-                              type="button"
-                              onClick={() => loadBillByNumber(b.bill_no)}
-                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-800 hover:bg-slate-50 dark:border-white/10 dark:bg-[#0D0E11] dark:text-[#F9FAFB] dark:hover:bg-white/10"
-                            >
-                              <Eye className="h-3 w-3" />
-                              Preview / Print
-                            </button>
+                            <div className="inline-flex items-center justify-end gap-1.5">
+                              {onEditBill && (
+                                <button
+                                  type="button"
+                                  onClick={() => onEditBill(b)}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] font-bold text-amber-800 hover:bg-amber-100 dark:border-amber-300/30 dark:bg-amber-400/15 dark:text-[#FDE047] dark:hover:bg-amber-400/25"
+                                  title={`Edit Bill #${formatBillNo(b.bill_no)}`}
+                                >
+                                  <Edit3 className="h-3 w-3" />
+                                  Edit
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => loadBillByNumber(b.bill_no)}
+                                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-800 hover:bg-slate-50 dark:border-white/10 dark:bg-[#0D0E11] dark:text-[#F9FAFB] dark:hover:bg-white/10"
+                              >
+                                <Eye className="h-3 w-3" />
+                                Preview / Print
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       );
